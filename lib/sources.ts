@@ -14,6 +14,8 @@ export interface SourceResult {
    * suggestion: it decides nothing until the person picks it.
    */
   web?: "barcode" | "name" | "maybe";
+  /** True when the AI search found this page. */
+  ai?: boolean;
 }
 
 const TIMEOUT_MS = 6000;

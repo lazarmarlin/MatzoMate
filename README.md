@@ -34,6 +34,7 @@ All three are optional. Set them in Vercel, or in `.env.local` on your computer.
 - `DATABASE_URL`: a Postgres database on Neon, which remembers products between lookups. The app creates its own table.
 - `USDA_API_KEY`: a free key. Without it, USDA allows only a few lookups an hour.
 - `TAVILY_API_KEY`: a free key from [Tavily](https://app.tavily.com). It turns on web search for products that neither database has.
+- `ANTHROPIC_API_KEY`: a key from the [Claude Console](https://platform.claude.com/settings/keys). It turns on the AI search, which costs money each time it runs. `AI_MODEL` picks another model than Claude Haiku 5.5.
 
 ## How it works
 
@@ -41,5 +42,6 @@ All three are optional. Set them in Vercel, or in `.env.local` on your computer.
 2. The server asks Open Food Facts and USDA FoodData Central at the same time and accepts only an exact barcode match.
 3. The ingredients are compared with the list. If the two sources disagree, the one that found chametz wins.
 4. If neither database has the ingredients, the server searches the web by the product's name, first everywhere and then on sites that list ingredients. If that finds nothing, it asks UPCitemdb for another name and tries once more. A page that shows the same barcode and one complete ingredient list is enough. Most shops don't show the barcode, so otherwise the brand and the name must match, and the result says so. Products that are only close are offered for you to pick from.
-5. If nothing has the ingredients, you can search by product name and pick the right product. Your choice stays on the device, because a wrong one would mislead everyone else.
-6. You can also photograph or type the label. Photos are read on the device and never uploaded.
+5. If that isn't enough either, Claude searches the web and opens pages. It only points at a page: the app checks that the page really has that list, complete, and that the brand is right. Finds are saved, so each product costs money once. This runs as a second request (`?deep`), so the first answer isn't held up.
+6. If nothing has the ingredients, you can search by product name and pick the right product. Your choice stays on the device, because a wrong one would mislead everyone else.
+7. You can also photograph or type the label. Photos are read on the device and never uploaded.

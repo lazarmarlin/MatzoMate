@@ -101,6 +101,28 @@ export function findIngredients(page: string, title = ""): string | null {
   return found.every((list) => key(longest).includes(key(list))) ? longest : null;
 }
 
+/**
+ * Finds a list that someone copied from a page, and returns it as the page has it. Null when it isn't there, or
+ * when it isn't near the word "ingredients", or when the page shows that it goes on before or after what was copied, because the rest could be chametz.
+ */
+export function completeList(page: string, copied: string): string | null {
+  const words = copied.match(/[\p{L}\d]+/gu) ?? [];
+  if (words.length < 1 || words.length > 1500) return null;
+  // Only spaces and signs may differ.
+  const pattern = new RegExp(`(?<![\\p{L}\\d])${words.join("[^\\p{L}\\d]+")}(?![\\p{L}\\d])`, "giu");
+  const found: string[] = [];
+  for (const match of page.matchAll(pattern)) {
+    const before = page.slice(Math.max(0, match.index - 300), match.index).replace(/[\s*_]+$/, "");
+    const after = page.slice(match.index + match[0].length, match.index + match[0].length + 400);
+    const goesOn = /^[\s*_)\]]*(?:[,;(&…]|\.\.|and\b|(?:read|show|see|view) (?:more|all|full)\b)/i.test(after);
+    if (!/ingredient/i.test(before + match[0]) || /[,;(&]$/.test(before) || goesOn || CUT_OFF.test(match[0])) continue;
+    const allergens = /^[\s*_.)\]]*((?:may )?contains?\b[^.\n]*)/i.exec(after)?.[1];
+    found.push(match[0].replace(/\s+/g, " ").trim() + (allergens ? `. ${allergens.trim()}` : ""));
+  }
+  const longest = found.sort((a, b) => b.length - a.length)[0];
+  return longest ?? null;
+}
+
 /** "Osem Bissli, 2.5 oz | Shop Name" becomes "Osem Bissli, 2.5 oz". */
 export const productTitle = (title: string): string | null =>
   /^https?:/.test(title) ? null : title.split(/\s+[|–—]\s+|\s+-\s+(?=[^-]*$)/)[0].trim().slice(0, 120) || null;

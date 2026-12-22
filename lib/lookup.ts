@@ -16,6 +16,8 @@ export interface CheckResult extends Verdict {
   searched?: boolean;
   /** Close products from the web search, for the person to pick from. */
   matches?: NameMatch[];
+  /** The AI search: "next" when it could still find this product, "done" when it ran, also if it found this, "failed" when it couldn't. */
+  ai?: "next" | "done" | "failed";
   /** True when this came from the shared database instead of a new search. */
   saved?: boolean;
 }
@@ -57,24 +59,57 @@ export function combine(barcode: string, results: SourceResult[], rules: Rule[])
     url: best?.result.url || null,
     web: best?.result.web === "maybe" ? null : best?.result.web ?? null,
     ...(maybe.length > 0 && { matches: maybe.map((result) => ({ ...toMatch(result), verdict: judge(result.ingredients, rules) })) }),
+    ...(best?.result.ai && { ai: "done" as const }),
     ...(best?.verdict ?? { status: "unknown", ingredients: [] }),
   };
 }
 
-export async function lookup(
-  barcode: string,
-  { rules, sources, web, store }: {
-    rules: Rule[];
-    sources: Source[];
-    web?: WebSearch | null;
-    store: Store | null;
-  },
-): Promise<CheckResult> {
+interface Options {
+  rules: Rule[];
+  sources: Source[];
+  web?: WebSearch | null;
+  /** The AI search, or null when there is no key for it. */
+  ai?: WebSearch | null;
+  /** Runs the AI search if the rest falls short. Otherwise the result only says that it could run. */
+  deep?: boolean;
+  store: Store | null;
+}
+
+const nameOf = (results: SourceResult[]): Name | null => {
+  const known = results.find((result) => result.name && result.web !== "maybe");
+  const name = searchName(known?.name ?? null, known?.brand ?? null);
+  return name ? { name, brand: known?.brand ?? null } : null;
+};
+
+export async function lookup(barcode: string, { rules, sources, web, ai, deep, store }: Options): Promise<CheckResult> {
   const enough = (result: SourceResult) => decides(result, rules);
   const onlyWeb = (results: SourceResult[]) => !results.some((result) => enough(result) && !result.web);
-  // A database problem must not stop a lookup.
+  const save = (results: SourceResult[], usedAI: boolean) =>
+    // A database problem must not stop a lookup.
+    store?.put(barcode, results, SEARCH_VERSION, usedAI).catch((error) => console.error("Saving product failed", error));
   // Without a name there is nothing to search for.
   const named = (results: SourceResult[]) => results.some((result) => result.name);
+
+  /** The result, after the AI search if it is needed and wanted. `usedAI` says that it ran before. */
+  async function finish(results: SourceResult[], { usedAI, searched, keep, extra }: {
+    usedAI: boolean; searched: boolean; keep: boolean; extra?: Partial<CheckResult>;
+  }): Promise<CheckResult> {
+    const answer = (all: SourceResult[], state?: CheckResult["ai"]): CheckResult =>
+      ({ ...combine(barcode, all, rules), searched: searched && named(all), ...extra, ...(state && { ai: state }) });
+    if (!ai || results.some(enough)) return answer(results);
+    if (usedAI) return answer(results, "done");
+    if (!deep) return answer(results, "next");
+    try {
+      const found = await ai(barcode, nameOf(results));
+      const all = [...results.filter((result) => !found.some(({ url }) => url === result.url)), ...found];
+      if (keep || all.some(enough)) await save(all, true);
+      return { ...answer(all, "done"), saved: undefined };
+    } catch (error) {
+      console.error("AI search failed", error);
+      return answer(results, "failed"); // Not saved, so the next scan tries again.
+    }
+  }
+
   let saved = await store?.get(barcode).catch((error) => {
     console.error("Reading saved product failed", error);
     return null;
@@ -85,7 +120,9 @@ export async function lookup(
     const withIngredients = saved.results.filter(enough);
     const keep = withIngredients.length === 0 ? KEEP_MISSING
       : withIngredients.every((result) => result.web) ? KEEP_FOUND_ON_WEB : KEEP_FOUND;
-    if (Date.now() - saved.savedAt.getTime() < keep) return { ...combine(barcode, saved.results, rules), searched: onlyWeb(saved.results) && named(saved.results), saved: true };
+    if (Date.now() - saved.savedAt.getTime() < keep) {
+      return finish(saved.results, { usedAI: saved.ai ?? false, searched: onlyWeb(saved.results), keep: true, extra: { saved: true } });
+    }
   }
 
   const settled = await Promise.allSettled(sources.map((source) => source(barcode)));
@@ -99,15 +136,14 @@ export async function lookup(
   }
 
   let searched = false;
+  let webFailed = false;
   // The web search costs money and is less certain, so it runs only when the databases fall short.
   if (web && !results.some(enough)) {
     searched = true;
     try {
-      const known = results.find((result) => result.name);
-      const name = searchName(known?.name ?? null, known?.brand ?? null);
-      results.push(...(await web(barcode, name ? { name, brand: known?.brand ?? null } : null)));
+      results.push(...(await web(barcode, nameOf(results))));
     } catch (error) {
-      failed++;
+      webFailed = true;
       console.error("Web search failed", error);
     }
   }
@@ -116,12 +152,10 @@ export async function lookup(
   if (!complete && saved?.results.some(enough)) {
     return combine(barcode, saved.results, rules); // Old ingredients beat none, so don't overwrite them.
   }
-  if (failed > 0 && !complete) {
-    throw new SourcesUnavailable(); // "Not found" would be a guess here.
-  }
+  // "Not found" would be a guess here. The AI search can still make up for the web search.
+  if (!complete && (failed > 0 || (webFailed && !ai))) throw new SourcesUnavailable();
   // Save "not found" only when the web was searched too, or turning web search on would change nothing.
-  if (complete || web) {
-    await store?.put(barcode, results, SEARCH_VERSION).catch((error) => console.error("Saving product failed", error));
-  }
-  return { ...combine(barcode, results, rules), searched: searched && named(results) };
+  const keep = complete || (Boolean(web) && !webFailed);
+  if (keep) await save(results, false);
+  return finish(results, { usedAI: false, searched: searched && !webFailed, keep });
 }

@@ -13,6 +13,8 @@ export interface Scan {
   barcode: string | null;
   state: "checking" | "done" | "unavailable";
   result?: CheckResult;
+  /** True while the AI search is still running. */
+  deeper?: boolean;
   /** Set when the person entered the label, or picked the product by name. */
   from?: "label" | "pick";
 }
@@ -43,7 +45,7 @@ export function ResultCard({ scan, onLabel, onClearLabel, onPick, onClearPick, o
   return (
     <article className={`card ${status ?? "pending"}`} data-testid="card">
       <p className="verdict">
-        {scan.state === "checking" ? "Checking…" : scan.state === "unavailable" ? "Couldn't check" : VERDICT[status!]}
+        {scan.state === "checking" ? "Checking…" : scan.state === "unavailable" ? "Couldn't check" : scan.deeper ? "Still looking…" : VERDICT[status!]}
       </p>
       {scan.state === "done" && <h2>{title}</h2>}
       {(result?.brand || scan.barcode) && (
@@ -64,8 +66,11 @@ export function ResultCard({ scan, onLabel, onClearLabel, onPick, onClearPick, o
         <>
           <p>{result?.url ? `${result.source} has this product, but not its ingredients in English.`
             : result?.name ? "Neither food database has this product." : "No source knows this barcode. If you search by the product's name, the app can look for it on the web."}</p>
-          {result?.searched && (
-            <p>{result.matches ? "The web search found similar products, but none that is surely this one. Is yours here? The brand and flavor have to match."
+          {scan.deeper && <p>Now an AI is searching the web and reading pages. This can take a minute or two. You can scan other products meanwhile.</p>}
+          {result?.ai === "failed" && <p>The AI search didn&apos;t work this time. You can try again.</p>}
+          {!scan.deeper && (result?.searched || result?.ai === "done") && (
+            <p>{result.matches ? "The search found similar products, but none that is surely this one. Is yours here? The brand and flavor have to match."
+              : result.ai === "done" ? "An AI searched the web too, but found no page with the ingredients of this exact product."
               : "The web was searched too, but no page had the ingredients of this exact product."}</p>
           )}
           {result?.matches && editing === null && (
@@ -95,7 +100,7 @@ export function ResultCard({ scan, onLabel, onClearLabel, onPick, onClearPick, o
         <NameForm start={[result?.brand, result?.name].filter(Boolean).join(" ")} onCancel={() => setEditing(null)} onPick={(match) => { onPick(match); setEditing(null); }} />
       ) : scan.state !== "checking" && (
         <div className="row">
-          {scan.state === "unavailable" && <button onClick={onRetry}>Try again</button>}
+          {(scan.state === "unavailable" || result?.ai === "failed") && <button onClick={onRetry}>Try again</button>}
           <button className={status === "unknown" && result?.name ? "" : "quiet"} onClick={() => setEditing("label")}>
             {status === "unknown" || scan.state === "unavailable" ? "Check the label" : "Label says something else"}
           </button>
@@ -112,7 +117,7 @@ export function ResultCard({ scan, onLabel, onClearLabel, onPick, onClearPick, o
       ) : scan.from === "pick" && result?.url ? (
         <p className="source">You picked this product by name, from <a href={result.url} target="_blank" rel="noreferrer">{result.source}</a>. Compare the ingredients with the package. Your choice is kept on this device.</p>
       ) : result?.web && result.url ? (
-        <p className="source">{result.web === "name" ? "Matched by name, not barcode, on" : "Found by web search on"} <a href={result.url} target="_blank" rel="noreferrer">{result.source}</a>. {result.web === "name" ? "Make sure it is the same product and flavor, and compare" : "Web pages can be wrong or out of date, so compare"} the ingredients with the package.</p>
+        <p className="source">{result.web === "name" ? `Matched by name${result.ai ? " by an AI" : ""}, not barcode, on` : `Found by ${result.ai ? "an AI" : "web"} search on`} <a href={result.url} target="_blank" rel="noreferrer">{result.source}</a>. {result.web === "name" ? "Make sure it is the same product and flavor, and compare" : "Web pages can be wrong or out of date, so compare"} the ingredients with the package.</p>
       ) : result?.url && (
         <p className="source">{result.ingredients.length > 0 ? "Ingredients" : "Product name"} from <a href={result.url} target="_blank" rel="noreferrer">{result.source}</a>.{result.ingredients.length > 0 && " Recipes change, so compare with the package."}</p>
       )}

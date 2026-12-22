@@ -49,7 +49,7 @@ export function sameProduct({ name, brand }: Name, title: string, address: strin
 
 const spaced = (address: string) => address.replace(/[^a-z\d]+/gi, " ");
 
-function hasBrand(brand: string, text: string): boolean {
+export function hasBrand(brand: string, text: string): boolean {
   const ofBrand = words(brand);
   return ofBrand.size === 0 || lacks(ofBrand, words(text)).length < ofBrand.size;
 }

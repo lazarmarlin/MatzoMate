@@ -63,7 +63,7 @@ export function App({ listSize }: { listSize: number }) {
   }, []);
 
   const finish = useCallback((scan: Scan, result: CheckResult, from?: Scan["from"]) => {
-    put({ ...scan, state: "done", result, from });
+    put({ ...scan, state: "done", result, from, deeper: false });
     announce(result.name, result.status);
     if (result.barcode) {
       setHistory(remember({ barcode: result.barcode, name: result.name ?? "Unnamed product", status: result.status }));
@@ -93,6 +93,14 @@ export function App({ listSize }: { listSize: number }) {
       // A choice made by name is only for products that nobody has.
       const pick = found?.status === "unknown" ? getPick(barcode) : null;
       if (pick) finish(scan, picked(barcode, pick, await checkLabel(pick.ingredients)), "pick");
+      else if (found?.ai === "next") {
+        // Show what is known so far, because the AI search can take a minute or two.
+        put({ ...scan, state: "done", result: found, deeper: true });
+        const deep: CheckResult = await fetch(`/api/check/${barcode}?deep`)
+          .then((answer) => (answer.ok ? answer.json() : null)).catch(() => null) ?? { ...found, ai: "failed" };
+        // The person may have answered it themselves in the meantime.
+        if (!getLabel(barcode) && !getPick(barcode)) finish(scan, deep);
+      }
       else if (found) finish(scan, found);
       else put({ ...scan, state: "unavailable" });
     } catch {

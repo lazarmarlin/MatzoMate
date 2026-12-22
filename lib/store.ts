@@ -6,11 +6,13 @@ export interface Saved {
   savedAt: Date;
   /** The version of the search that made this. */
   version: number;
+  /** True when the AI search ran too. */
+  ai?: boolean;
 }
 
 export interface Store {
   get(barcode: string): Promise<Saved | null>;
-  put(barcode: string, results: SourceResult[], version: number): Promise<void>;
+  put(barcode: string, results: SourceResult[], version: number, ai?: boolean): Promise<void>;
 }
 
 function postgres(url: string): Store {
@@ -25,6 +27,7 @@ function postgres(url: string): Store {
           saved_at timestamptz NOT NULL DEFAULT now()
         )`,
         sql`ALTER TABLE products ADD COLUMN IF NOT EXISTS version integer NOT NULL DEFAULT 1`,
+        sql`ALTER TABLE products ADD COLUMN IF NOT EXISTS ai boolean NOT NULL DEFAULT false`,
       ])
       .catch((error) => {
       ready = undefined; // Try again on the next request.
@@ -34,16 +37,16 @@ function postgres(url: string): Store {
   return {
     async get(barcode) {
       await init();
-      const [row] = await sql`SELECT results, version, extract(epoch FROM saved_at)::float8 AS saved FROM products WHERE barcode = ${barcode}`;
+      const [row] = await sql`SELECT results, version, ai, extract(epoch FROM saved_at)::float8 AS saved FROM products WHERE barcode = ${barcode}`;
       return row
-        ? { results: row.results as SourceResult[], savedAt: new Date(row.saved * 1000), version: row.version }
+        ? { results: row.results as SourceResult[], savedAt: new Date(row.saved * 1000), version: row.version, ai: row.ai }
         : null;
     },
-    async put(barcode, results, version) {
+    async put(barcode, results, version, ai = false) {
       await init();
       await sql`
-        INSERT INTO products (barcode, results, version) VALUES (${barcode}, ${JSON.stringify(results)}::jsonb, ${version})
-        ON CONFLICT (barcode) DO UPDATE SET results = excluded.results, version = excluded.version, saved_at = now()`;
+        INSERT INTO products (barcode, results, version, ai) VALUES (${barcode}, ${JSON.stringify(results)}::jsonb, ${version}, ${ai})
+        ON CONFLICT (barcode) DO UPDATE SET results = excluded.results, version = excluded.version, ai = excluded.ai, saved_at = now()`;
     },
   };
 }
