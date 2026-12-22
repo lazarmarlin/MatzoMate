@@ -26,7 +26,7 @@ export async function search(query: string): Promise<Page[]> {
       exclude_domains: ["openfoodfacts.org"], // Already asked directly.
     }),
     signal: AbortSignal.timeout(TIMEOUT_MS),
-    cache: "no-store",
+    next: { revalidate: 7 * 86_400 }, // The same search again is free.
   });
   if (!response.ok) throw new Error(`Web search answered ${response.status}`);
   const pages = ((await response.json()) as { results?: Page[] }).results ?? [];

@@ -70,7 +70,7 @@ export async function nameFromBarcode(barcode: string): Promise<string | null> {
   const code = barcode.length === 13 && barcode.startsWith("0") ? barcode.slice(1) : barcode;
   const response = await fetch(`https://api.upcitemdb.com/prod/trial/lookup?upc=${code}`, {
     signal: AbortSignal.timeout(6000),
-    cache: "no-store",
+    next: { revalidate: 30 * 86_400 }, // Only 100 lookups a day are free.
   });
   if (response.status === 404 || response.status === 400) return null;
   if (!response.ok) throw new Error(`UPCitemdb answered ${response.status}`);
