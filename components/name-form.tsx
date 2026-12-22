@@ -3,9 +3,28 @@
 import { useId, useState } from "react";
 import type { NameMatch } from "@/lib/web";
 
-export function NameForm({ onPick, onCancel }: { onPick: (match: NameMatch) => void; onCancel: () => void }) {
+export function MatchList({ matches, onPick }: { matches: NameMatch[]; onPick: (match: NameMatch) => void }) {
+  return (
+    <ul className="matches">
+      {matches.map((match) => (
+        <li key={match.url}>
+          <button type="button" className="quiet" onClick={() => onPick(match)}>
+            <span>{match.name}</span>
+            <span className="meta">{match.source}</span>
+          </button>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+export function NameForm({ start, onPick, onCancel }: {
+  start: string;
+  onPick: (match: NameMatch) => void;
+  onCancel: () => void;
+}) {
   const id = useId();
-  const [name, setName] = useState("");
+  const [name, setName] = useState(start);
   const [matches, setMatches] = useState<NameMatch[] | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
   const [searching, setSearching] = useState(false);
@@ -37,16 +56,7 @@ export function NameForm({ onPick, onCancel }: { onPick: (match: NameMatch) => v
         {matches && matches.length > 0 && <p>Which one is on the package? The flavor has to match too.</p>}
       </div>
       {matches && matches.length > 0 && (
-        <ul className="matches">
-          {matches.map((match) => (
-            <li key={match.url}>
-              <button type="button" className="quiet" onClick={() => onPick(match)}>
-                <span>{match.name}</span>
-                <span className="meta">{match.source}</span>
-              </button>
-            </li>
-          ))}
-        </ul>
+        <MatchList matches={matches} onPick={onPick} />
       )}
       {problem && <p className="notice" role="alert">{problem}</p>}
       <div className="row">

@@ -5,7 +5,7 @@ import type { CheckResult } from "@/lib/lookup";
 import type { Flag, Status } from "@/lib/verdict";
 import type { NameMatch } from "@/lib/web";
 import { LabelForm } from "./label-form";
-import { NameForm } from "./name-form";
+import { MatchList, NameForm } from "./name-form";
 
 export interface Scan {
   id: string;
@@ -66,7 +66,17 @@ export function ResultCard({ scan, onLabel, onClearLabel, onPick, onClearPick, o
         <p>This doesn&apos;t make it kosher for Passover. Look for a Passover certification on the package.</p>
       )}
       {status === "unknown" && (
-        <p>{result?.source ? "This product was found, but not its ingredients in English." : "This product wasn't found."} Check the label itself.</p>
+        <>
+          <p>{result?.url ? `${result.source} has this product, but not its ingredients in English.` : "Neither food database has this product."}</p>
+          {result?.searched && (
+            <p>{result.matches ? "The web search found similar products, but none that is surely this one. Is yours here? The brand and flavor have to match."
+              : "The web was searched too, but no page had the ingredients of this exact product."}</p>
+          )}
+          {result?.matches && editing === null && (
+            <MatchList matches={result.matches} onPick={onPick} />
+          )}
+          <p>{result?.matches ? "If it isn't, check the label itself." : "Check the label itself."}</p>
+        </>
       )}
 
       {groups.map(({ flag, items }) => (
@@ -86,7 +96,7 @@ export function ResultCard({ scan, onLabel, onClearLabel, onPick, onClearPick, o
       {editing === "label" ? (
         <LabelForm onCancel={() => setEditing(null)} onSubmit={async (text) => { await onLabel(text); setEditing(null); }} />
       ) : editing === "name" ? (
-        <NameForm onCancel={() => setEditing(null)} onPick={(match) => { onPick(match); setEditing(null); }} />
+        <NameForm start={[result?.brand, result?.name].filter(Boolean).join(" ")} onCancel={() => setEditing(null)} onPick={(match) => { onPick(match); setEditing(null); }} />
       ) : scan.state !== "checking" && (
         <div className="row">
           {scan.state === "unavailable" && <button onClick={onRetry}>Try again</button>}
@@ -108,7 +118,7 @@ export function ResultCard({ scan, onLabel, onClearLabel, onPick, onClearPick, o
       ) : result?.web && result.url ? (
         <p className="source">{result.web === "name" ? "Matched by name, not barcode, on" : "Found by web search on"} <a href={result.url} target="_blank" rel="noreferrer">{result.source}</a>. {result.web === "name" ? "Make sure it is the same product and flavor, and compare" : "Web pages can be wrong or out of date, so compare"} the ingredients with the package.</p>
       ) : result?.url && (
-        <p className="source">Ingredients from <a href={result.url} target="_blank" rel="noreferrer">{result.source}</a>. Recipes change, so compare with the package.</p>
+        <p className="source">{result.ingredients.length > 0 ? "Ingredients" : "Product name"} from <a href={result.url} target="_blank" rel="noreferrer">{result.source}</a>.{result.ingredients.length > 0 && " Recipes change, so compare with the package."}</p>
       )}
     </article>
   );

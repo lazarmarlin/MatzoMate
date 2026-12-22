@@ -7,8 +7,11 @@ export interface SourceResult {
   brand: string | null;
   /** English ingredient text, or null when the source has none. */
   ingredients: string | null;
-  /** Set when this came from a web page: how the page was matched to the product. */
-  web?: "barcode" | "name";
+  /**
+   * Set when this came from a web page: how the page was matched to the product. "maybe" is only a
+   * suggestion: it decides nothing until the person picks it.
+   */
+  web?: "barcode" | "name" | "maybe";
 }
 
 const TIMEOUT_MS = 6000;

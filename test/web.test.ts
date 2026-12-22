@@ -36,6 +36,7 @@ describe("finding the ingredient list", () => {
     ["Ingredients: Sugar, palm\noil, wheat\nQuick links", "Sugar, palm oil, wheat"],
     ["Ingredients\nIngredients: Sugar, Salt.\nContains: Milk\nMore", "Sugar, Salt. Contains: Milk"],
     ["Ingredients: Sugar, Salt\n\nHi\n\nIngredients\nSugar, Salt", "Sugar, Salt"],
+    ["Ingredients\nNutrition Information\nReviews\nWarning\nWheat Flour, Butter, Sugar, Salt\nHi", "Wheat Flour, Butter, Sugar, Salt"],
   ])("reads %j", (page, expected) => expect(findIngredients(page)).toBe(expected));
 
   it.each([
@@ -81,7 +82,7 @@ describe("searching the web", () => {
     const b = shop("b.com", "Vitamalt Non-Alcoholic Malt Beverage, Ginger", "Water, Sugar, Barley malt, Hops, Ginger flavour");
     const classic = shop("c.com", "Vita Malt Classic", "Water, sugar, barley malt, hops");
     answer("Vita Malt", [a]);
-    expect(await searchWeb(code, null)).toMatchObject([{ ingredients: null, name: "Vita Malt" }]);
+    expect(await searchWeb(code, null)).toMatchObject([{ ingredients: null, name: "Vita Malt" }, { source: "a.com", web: "maybe" }]);
     answer("Vita Malt Ginger", [a, classic]);
     expect((await searchWeb(code, null)).map((result) => result.source)).toEqual(["a.com"]);
     answer("Vita Malt Ginger", [a, b, classic]);
@@ -96,6 +97,22 @@ describe("searching the web", () => {
       shop("c.com", "Osem Bissli Onion"), shop("d.com", "Osem Smokey Bissli", "Tasty."),
     ] })));
     expect(await searchByName("bissli smokey")).toMatchObject([{ source: "b.com", ingredients: "wheat, salt" }, { source: "a.com" }]);
+  });
+  it("offers close products without deciding, and keeps them for the next person", async () => {
+    const pages = [
+      { url: "https://www.wegmans.com/a", title: "Granola Factory Kiffles, Apricot | Wegmans", raw_content: "Ingredients: wheat, salt" },
+      { url: "https://www.wegmans.com/b", title: "Granola Factory Kiffles, Walnut | Wegmans", raw_content: "Ingredients: wheat, walnuts" },
+      { url: "https://wegmans.example/c", title: "Wegmans Apricot Kiffles Recipe", raw_content: "Ingredients: wheat, jam" },
+    ];
+    const fetch = vi.spyOn(globalThis, "fetch").mockResolvedValueOnce(new Response(JSON.stringify({ results: pages })));
+    let saved: Saved | null = null;
+    const store: Store = { get: async () => saved, put: async (_, results, version) => { saved = { results, version, savedAt: new Date() }; } };
+    const named = async () => ({ source: "Open Food Facts", url: "https://off.example", name: "Apricot Kiffles", brand: "Wegmans", ingredients: null });
+    const options = { rules, store, web: searchWeb, sources: [named] };
+    const expected = { status: "unknown", name: "Apricot Kiffles", searched: true, matches: [{ url: "https://www.wegmans.com/a", verdict: { status: "chametz" } }] };
+    expect(await lookup(code, options)).toMatchObject(expected);
+    expect(await lookup(code, options)).toMatchObject({ ...expected, saved: true });
+    expect(fetch).toHaveBeenCalledTimes(1);
   });
   it("tells flavors apart", () => {
     const name = "Osem Bissli Smokey Flavored Wheat Snacks";

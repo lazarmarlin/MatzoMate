@@ -1,5 +1,5 @@
-import { findIngredients, hasBarcode, isCatalog, productTitle, urlHasBarcode } from "./page";
-import { extraWords, isSpecific, nameFromBarcode, similarLists, titleMatches } from "./product-name";
+import { findIngredients, hasBarcode, isCatalog, isRecipe, productTitle, urlHasBarcode } from "./page";
+import { extraWords, isSpecific, isTelling, nameFromBarcode, similarLists, titleMatches } from "./product-name";
 import type { SourceResult } from "./sources";
 import type { Verdict } from "./verdict";
 
@@ -31,20 +31,19 @@ export async function search(query: string): Promise<Page[]> {
   if (!response.ok) throw new Error(`Web search answered ${response.status}`);
   const pages = ((await response.json()) as { results?: Page[] }).results ?? [];
   // Shows in the server log why a search found nothing.
-  console.log("Web search", JSON.stringify({ query, pages: pages.map((page) => ({
-    url: page.url, title: page.title, text: page.raw_content?.length ?? 0, ingredients: !!findIngredients(page.raw_content ?? ""),
-    near: (page.raw_content ?? "").match(/ingredients?\b[^]{0,160}/i)?.[0],
-  })) }));
+  console.log("Web search", JSON.stringify({ query, pages: pages.map(({ url, raw_content }) =>
+    `${findIngredients(raw_content ?? "") ? "list" : "no list"} ${url}`) }));
   return pages;
 }
 
 const showsBarcode = (page: Page, barcode: string) =>
   urlHasBarcode(page.url, barcode) || hasBarcode(`${page.title}\n${page.content ?? ""}\n${page.raw_content ?? ""}`, barcode);
 
-function read(page: Page, match: "barcode" | "name"): SourceResult[] {
+function read(page: Page, match: "barcode" | "name" | "maybe"): SourceResult[] {
   const text = page.raw_content ?? "";
   const ingredients = isCatalog(text) ? null : findIngredients(text);
   if (!ingredients || !/^https?:/.test(page.url)) return [];
+  if (match !== "barcode" && isRecipe(page.url, page.title, ingredients)) return [];
   const source = new URL(page.url).hostname.replace(/^www\./, "");
   return [{ source, url: page.url, name: productTitle(page.title), brand: null, ingredients, web: match }];
 }
@@ -57,16 +56,32 @@ function agreeing(pages: Page[], name: string): SourceResult[] {
     results.some((other) => other.source !== result.source && similarLists(result.ingredients!, other.ingredients!)));
 }
 
+/** Pages whose title has every word of the name, closest first. They may be another brand or flavor. */
+function close(pages: Page[], name: string): SourceResult[] {
+  const found = pages.flatMap((page) => {
+    const site = `${page.title} ${page.url.split("/")[2]?.replace(/[.-]/g, " ")}`;
+    const extra = extraWords(productTitle(page.title) ?? "", name, site);
+    return extra === null ? [] : read(page, "maybe").map((result) => ({ extra, result }));
+  });
+  return found.sort((a, b) => a.extra - b.extra).map(({ result }) => result)
+    .filter((result, index, all) => all.findIndex((other) => other.url === result.url) === index)
+    .slice(0, MAX_MATCHES);
+}
+
 /**
  * Finds ingredients on the web. A page that shows the barcode is enough on its own.
  * Many shops don't show it, so otherwise pages are matched by product name, and the result says so.
  */
 export async function searchWeb(barcode: string, knownName: string | null): Promise<SourceResult[]> {
   const code = barcode.length === 13 && barcode.startsWith("0") ? barcode.slice(1) : barcode;
-  let name = knownName ?? (await nameFromBarcode(barcode).catch((error) => {
-    console.error("Name lookup failed", error);
-    return null;
-  }));
+  let name = knownName;
+  // A name such as "Malt Beverage" fits too many products, so ask for a better one.
+  if (!name || !isTelling(name)) {
+    name = (await nameFromBarcode(barcode).catch((error) => {
+      console.error("Name lookup failed", error);
+      return null;
+    })) ?? name;
+  }
 
   const pages = await search(name ? `${name} ingredients ${code}` : `UPC ${code} ingredients`);
   const confirmed = (from: Page[]) =>
@@ -86,7 +101,10 @@ export async function searchWeb(barcode: string, knownName: string | null): Prom
   }
   const byName = agreeing(pages, name);
   if (byName.length > 0) return byName.slice(0, MAX_PAGES).map((result) => ({ ...result, name }));
-  return knownName ? [] : [{ source: "web search", url: "", name, brand: null, ingredients: null, web: "name" }];
+  return [
+    ...(knownName ? [] : [{ source: "web search", url: "", name, brand: null, ingredients: null, web: "name" as const }]),
+    ...(isTelling(name) ? close(pages, name) : []), // Not sure enough to decide, so the person picks.
+  ];
 }
 
 export interface FoundByName {
@@ -99,17 +117,12 @@ export interface NameMatch extends FoundByName {
   verdict: Verdict;
 }
 
-/** Finds products whose title has every word the person typed, closest first. The person picks the right one. */
+export const toMatch = ({ name, source, url, ingredients }: SourceResult): FoundByName =>
+  ({ name: name ?? source, source, url, ingredients: ingredients! });
+
+/** Finds products by a name the person typed. They pick the right one. */
 export async function searchByName(typed: string): Promise<FoundByName[]> {
-  const found = (await search(`${typed} ingredients`)).flatMap((page) => {
-    const extra = extraWords(productTitle(page.title) ?? "", typed);
-    if (extra === null) return [];
-    return read(page, "name").map(({ name, source, url, ingredients }) =>
-      ({ extra, match: { name: name!, source, url, ingredients: ingredients! } }));
-  });
-  return found.sort((a, b) => a.extra - b.extra).map(({ match }) => match)
-    .filter((match, index, all) => all.findIndex((other) => other.url === match.url) === index)
-    .slice(0, MAX_MATCHES);
+  return close(await search(`${typed} ingredients`), typed).map(toMatch);
 }
 
 export const nameSearch = process.env.TAVILY_API_KEY ? searchByName : null;

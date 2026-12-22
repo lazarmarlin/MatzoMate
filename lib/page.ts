@@ -34,6 +34,14 @@ const AFTER_LIST =
   /\s(?:nutrition(?:al)?\s+(?:facts|information|info)|directions|serving size|storage|how to (?:use|store|prepare)|preparation|distributed by|manufactured (?:by|for)|product (?:details|description|of)|country of origin|disclaimer|warnings?|reviews|allergen (?:info|information)|about this item|specifications)\b/i;
 const CUT_OFF = /(?:…|\.\.\.|\b(?:read|show|see|view) (?:more|all|full)\b.*)$/i;
 
+/** The names of other tabs, which some shops print between the word "Ingredients" and the list. */
+const TAB =
+  /^(?:nutrition(?:al)?(?: facts| information| info)?|(?:customer )?reviews?|warnings?|directions|(?:product )?(?:details|description)|overview|allergens?|specifications)$/i;
+
+/** Recipes list ingredients too, but not those of a product. */
+export const isRecipe = (url: string, title: string, list: string): boolean =>
+  /[/-]recipes?\b/i.test(url) || /\brecipes?$/i.test(title) || /\b(?:cups?|teaspoons?|tablespoons?|tsp|tbsp)\b/i.test(list);
+
 const isOpen = (text: string) =>
   /[,;:(&]$/.test(text) || (text.match(/[([]/g) ?? []).length > (text.match(/[)\]]/g) ?? []).length;
 
@@ -47,6 +55,8 @@ export function findIngredients(page: string): string | null {
 
   for (const heading of text.matchAll(/(?:^|[\n.|!])[ ]*(?:(?:full|product|list of) )?ingredients?(?: list| statement)?[ ]*(?::|-|\n)\s*/gi)) {
     const lines = text.slice(heading.index + heading[0].length, heading.index + 6000).split("\n").map((line) => line.trim());
+    let tabs = 0;
+    while (lines.length > 0 && (!lines[0] || TAB.test(lines[0]))) if (lines.shift()) tabs++;
     let list = "";
     for (let i = 0; i < lines.length; i++) {
       list = `${list} ${lines[i]}`.replace(/\s+/g, " ").trim();
@@ -62,7 +72,8 @@ export function findIngredients(page: string): string | null {
     if (CUT_OFF.test(list) || isOpen(list)) return null;
 
     const items = list.split(/[,;]/);
-    const looksLikeList = items.length >= 2 && list.length / items.length < 60 && !/\b(?:you|your|our|we)\b/i.test(list);
+    // Behind other tabs the text may belong to any of them, so ask for a clearer list.
+    const looksLikeList = items.length >= (tabs > 0 ? 4 : 2) && list.length / items.length < 60 && !/\b(?:you|your|our|we)\b/i.test(list);
     if (looksLikeList) found.push(list);
   }
 

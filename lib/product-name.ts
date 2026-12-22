@@ -31,10 +31,14 @@ export function titleMatches(title: string, name: string): boolean {
 
 export const hasTellingWord = (name: string) => words(name).size > 0;
 
-/** How many words a title adds to a typed name, or null when it lacks one of the name's words. */
-export function extraWords(title: string, typed: string): number | null {
-  const [inTitle, inTyped] = [words(title), words(typed)];
-  return lacks(inTyped, inTitle).length > 0 ? null : lacks(inTitle, inTyped).length;
+/**
+ * How many words a title adds to a name, or null when it lacks one of the name's words.
+ * The site may supply missing words, because shops leave their own brand out of the title.
+ */
+export function extraWords(title: string, name: string, site: string): number | null {
+  const [inTitle, inName] = [words(title), words(name)];
+  if (inName.size === 0 || lacks(inName, words(`${title} ${site}`)).length > 0) return null;
+  return lacks(inTitle, inName).length;
 }
 
 /** The name to search for, or null when it says no more than the brand, as in "Soda" by "Rocky Mountain Soda". */
@@ -45,6 +49,9 @@ export function searchName(name: string | null, brand: string | null): string | 
   if (![...words(name)].some((word) => !ofBrand.has(word))) return null;
   return name.toLowerCase().includes(brand.toLowerCase()) ? name : `${brand} ${name}`;
 }
+
+/** True when the name tells products apart at all, unlike "Malt Beverage". */
+export const isTelling = (name: string) => words(name).size >= 2;
 
 /** A name with this many telling words is specific enough to trust a single page. */
 export const isSpecific = (name: string) => words(name).size >= 3;
