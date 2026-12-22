@@ -81,13 +81,17 @@ const isReported = (page: unknown): page is Reported => {
 const letters = (text: string) => text.toLowerCase().replace(/[^\p{L}\d]/gu, "");
 const address = (url: string) => url.replace(/^https?:\/\/(?:www\.)?/, "").replace(/[/#]+$/, "").toLowerCase();
 
+const site = (url: string) => address(url).split("/")[0];
+
 /** The AI only points at a page. Its list counts if that page really has it, complete. */
 function verified(reported: Reported[], opened: Opened[], barcode: string, known: Name | null): SourceResult[] {
   const shows = (page: Opened) => urlHasBarcode(page.url, barcode) || (!isCatalog(page.text) && hasBarcode(`${page.title}\n${page.text}`, barcode));
   // Without a name, a page with this barcode has to show which product it is.
   const identified = known !== null || opened.some(shows);
   const results = reported.flatMap((report): SourceResult[] => {
-    const page = opened.find(({ url }) => address(url) === address(report.url));
+    // The AI sometimes misspells an address, so any page it opened on that site may have the list.
+    const page = opened.find(({ url }) => address(url) === address(report.url))
+      ?? opened.find(({ url, text }) => site(url) === site(report.url) && completeList(text, report.ingredients));
     const copied = page && completeList(page.text, report.ingredients);
     if (!page || !copied) return [];
     // If the page's own list has more than what was copied, use all of it.

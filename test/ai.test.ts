@@ -70,6 +70,12 @@ describe("AI search", () => {
     replies({ content: [page("Ingredients: Corn, Salt."), report({})] });
     expect(await searchWithAI(code, known)).toEqual([]);
   });
+  it("finds the opened page when its address was copied with a mistake, but only on the same site", async () => {
+    replies({ content: [page(`Ingredients: ${list}.`), report({ url: "https://shop.example/osem-bisli-onion" })] });
+    expect(await searchWithAI(code, known)).toMatchObject([{ url }]);
+    replies({ content: [page(`Ingredients: ${list}.`), report({ url: "https://other.example/osem-bissli-onion" })] });
+    expect(await searchWithAI(code, known)).toEqual([]);
+  });
   it("only suggests when it is unsure, the brand is another, or nothing says what the barcode is", async () => {
     replies({ content: [page(`Ingredients: ${list}.`, "Osem Bissli Onion Smokey Mix"), report({ same_product: false })] });
     expect(await searchWithAI(code, known)).toMatchObject([{ web: "maybe" }]);
