@@ -86,6 +86,10 @@ describe("sources", () => {
     reply({ product: { lang: "fr", product_name: "Pain", ingredients_text: "farine de blé" } });
     expect(await openFoodFacts(code)).toMatchObject({ name: "Pain", ingredients: null });
   });
+  it("turns HTML codes back into characters", async () => {
+    reply({ product: { lang: "en", product_name: "M&amp;M", ingredients_text: "sugar, salt &lt; 1%" } });
+    expect(await openFoodFacts(code)).toMatchObject({ name: "M&M", ingredients: "sugar, salt < 1%" });
+  });
   it("tells missing from failing", async () => {
     reply({}, 404);
     expect(await openFoodFacts(code)).toBeNull();

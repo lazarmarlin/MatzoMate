@@ -12,8 +12,13 @@ export interface SourceResult {
 const TIMEOUT_MS = 6000;
 const USER_AGENT = "MatzoMate/1.0";
 
-const text = (value: unknown): string | null =>
-  typeof value === "string" && value.trim() ? value.trim() : null;
+const ENTITIES: Record<string, string> = { "&lt;": "<", "&gt;": ">", "&quot;": '"', "&#39;": "'", "&amp;": "&" };
+
+/** Open Food Facts returns some characters as HTML codes, such as &lt; for <. */
+function text(value: unknown): string | null {
+  if (typeof value !== "string") return null;
+  return value.replace(/&(?:lt|gt|quot|#39|amp);/g, (code) => ENTITIES[code]).trim() || null;
+}
 
 /** Returns null when the product isn't there. Throws when the source can't be reached. */
 export async function openFoodFacts(barcode: string): Promise<SourceResult | null> {
