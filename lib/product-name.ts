@@ -12,9 +12,9 @@ function words(text: string): Set<string> {
 }
 
 /**
- * True when a page title describes the same product as the name. The title must have every telling word
- * of the name. It may lack up to a third of them if it adds none of its own: "Osem Smokey Bissli" fits
- * "Osem Bissli Smokey Wheat Snacks", but "Osem Bissli Onion Wheat Snacks" is another flavor.
+ * True when a page title describes the same product as the name. The title may lack up to a third of the
+ * name's telling words, but may not add any, because an added word is often another flavor: "Osem Smokey
+ * Bissli" fits "Osem Bissli Smokey Wheat Snacks", but "Osem Bissli Onion Wheat Snacks" does not.
  */
 export function titleMatches(title: string, name: string): boolean {
   const inTitle = words(title);
@@ -25,8 +25,16 @@ export function titleMatches(title: string, name: string): boolean {
     const joined = [...other].join("");
     return [...from].filter((word) => !other.has(word) && !(word.length >= 4 && joined.includes(word)));
   };
-  const missing = lacks(inName, inTitle).length;
-  return missing === 0 || (missing <= inName.size / 3 && lacks(inTitle, inName).length === 0);
+  return lacks(inName, inTitle).length <= inName.size / 3 && lacks(inTitle, inName).length === 0;
+}
+
+/** The name to search for, or null when it says no more than the brand, as in "Soda" by "Rocky Mountain Soda". */
+export function searchName(name: string | null, brand: string | null): string | null {
+  if (!name) return null;
+  if (!brand) return name;
+  const ofBrand = words(brand);
+  if (![...words(name)].some((word) => !ofBrand.has(word))) return null;
+  return name.toLowerCase().includes(brand.toLowerCase()) ? name : `${brand} ${name}`;
 }
 
 /** A name with this many telling words is specific enough to trust a single page. */
@@ -54,5 +62,5 @@ export async function nameFromBarcode(barcode: string): Promise<string | null> {
   const item = items[0];
   if (!item?.title) return null;
   const { title, brand } = item;
-  return brand && !title.toLowerCase().includes(brand.toLowerCase()) ? `${brand} ${title}` : title;
+  return searchName(title, brand ?? null);
 }

@@ -1,4 +1,5 @@
 import type { Rule } from "./list";
+import { searchName } from "./product-name";
 import type { SourceResult } from "./sources";
 import type { Store } from "./store";
 import { judge, type Verdict } from "./verdict";
@@ -21,8 +22,8 @@ const DAY = 86_400_000;
 const KEEP_FOUND = 30 * DAY;
 const KEEP_FOUND_ON_WEB = 180 * DAY; // Finding these again costs a search.
 const KEEP_MISSING = 7 * DAY;
-/** Raise this when the search improves, so that products it missed are looked up again. */
-export const SEARCH_VERSION = 3;
+/** Raise this when the search improves, so that products it missed or got wrong are looked up again. */
+export const SEARCH_VERSION = 4;
 
 export class SourcesUnavailable extends Error {}
 
@@ -54,16 +55,17 @@ export async function lookup(
   },
 ): Promise<CheckResult> {
   // A database problem must not stop a lookup.
-  const saved = await store?.get(barcode).catch((error) => {
+  let saved = await store?.get(barcode).catch((error) => {
     console.error("Reading saved product failed", error);
     return null;
   });
+  // Forget what an older version of the web search found or missed. Food database results stay valid.
+  if (saved && saved.version < SEARCH_VERSION && saved.results.every((result) => result.web || !result.ingredients)) saved = null;
   if (saved) {
     const withIngredients = saved.results.filter((result) => result.ingredients);
     const keep = withIngredients.length === 0 ? KEEP_MISSING
       : withIngredients.every((result) => result.web) ? KEEP_FOUND_ON_WEB : KEEP_FOUND;
-    const outdated = withIngredients.length === 0 && saved.version < SEARCH_VERSION;
-    if (!outdated && Date.now() - saved.savedAt.getTime() < keep) return { ...combine(barcode, saved.results, rules), saved: true };
+    if (Date.now() - saved.savedAt.getTime() < keep) return { ...combine(barcode, saved.results, rules), saved: true };
   }
 
   const settled = await Promise.allSettled(sources.map((source) => source(barcode)));
@@ -80,8 +82,7 @@ export async function lookup(
   if (web && !results.some((result) => result.ingredients)) {
     try {
       const known = results.find((result) => result.name);
-      const name = known?.name && known.brand && !known.name.toLowerCase().includes(known.brand.toLowerCase())
-        ? `${known.brand} ${known.name}` : known?.name ?? null;
+      const name = searchName(known?.name ?? null, known?.brand ?? null);
       results.push(...(await web(barcode, name)));
     } catch (error) {
       failed++;

@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { findIngredients, hasBarcode, isCatalog, productTitle, urlHasBarcode } from "../lib/page";
-import { titleMatches } from "../lib/product-name";
+import { searchName, titleMatches } from "../lib/product-name";
 import { parseList } from "../lib/list";
 import { lookup, SEARCH_VERSION, SourcesUnavailable } from "../lib/lookup";
 import type { Saved, Store } from "../lib/store";
@@ -95,6 +95,9 @@ describe("searching the web", () => {
     expect(titleMatches("Osem Bissli Onion Flavored Wheat Snacks", name)).toBe(false);
     expect(titleMatches("Osem Bissli", name)).toBe(false);
     expect(titleMatches("Soda", "Soda")).toBe(false);
+    expect(titleMatches("Rocky Mountain Soda Colorado Cola", "Rocky Mountain Soda")).toBe(false);
+    expect(searchName("Soda", "Rocky Mountain Soda")).toBeNull();
+    expect(searchName("Smokey Bissli", "Osem")).toBe("Osem Smokey Bissli");
   });
   it("looks up missed products again after the search improves", async () => {
     const store: Store = { get: async () => ({ results: [], savedAt: new Date(), version: SEARCH_VERSION - 1 }), put: async () => {} };
