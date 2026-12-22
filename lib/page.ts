@@ -62,12 +62,13 @@ const isOpen = (text: string) =>
  * Finds the ingredient list on a product page. Returns null when there is none, when it looks
  * cut short, or when the page has several different lists, because a guess could hide chametz.
  */
-export function findIngredients(page: string): string | null {
+export function findIngredients(page: string, title = ""): string | null {
   const text = page.replace(/\r/g, "").replace(/[*#>`]+/g, "").replace(/[ \t\u00a0]+/g, " ")
     .replace(TABS_IN_LINE, (_, before: string, heading: string, tabs: string) => `${before}\n${heading}\n${tabs.trim()}\n`)
     .replace(/(^|\n)\| ?Ingredients ?\|[ |]*\n[-| ]+\n((?:\|.*\|[ ]*(?:\n(?!-)|$))+)/gi, (_, before: string, rows: string) =>
       `${before}Ingredients: ${rows.split(/[|\n]/).map((cell) => cell.trim()).filter((cell) => /\p{L}/u.test(cell)).join(", ")}.\n\n`);
   const found: string[] = [];
+  const key = (list: string) => list.toLowerCase().replace(/[^\p{L}\d]/gu, "");
 
   for (const heading of text.matchAll(/(?:^|[\n.|!])[ ]*(?:(?:full|product|list of) )?ingredients?(?: list| statement)?[ ]*(?::|-|\n)\s*/gi)) {
     const lines = text.slice(heading.index + heading[0].length, heading.index + 6000).split("\n").map((line) => line.trim());
@@ -91,10 +92,10 @@ export function findIngredients(page: string): string | null {
     const items = list.split(/[,;]/);
     // Behind other tabs the text may belong to any of them, so ask for a clearer list.
     const looksLikeList = items.length >= (tabs > 0 ? 4 : 2) && list.length / items.length < 60 && !/\b(?:you|your|our|we)\b/i.test(list);
-    if (looksLikeList) found.push(list);
+    // "Ingredient list: Bread Crumbs, Panko, Plain" is the name of the product.
+    if (looksLikeList && !key(title).includes(key(list))) found.push(list);
   }
 
-  const key = (list: string) => list.toLowerCase().replace(/[^\p{L}\d]/gu, "");
   const longest = found.sort((a, b) => b.length - a.length)[0];
   if (!longest) return null;
   return found.every((list) => key(longest).includes(key(list))) ? longest : null;

@@ -49,7 +49,7 @@ export async function openFoodFacts(barcode: string): Promise<SourceResult | nul
   const fields = "code,lang,product_name,product_name_en,brands,ingredients_text,ingredients_text_en,ingredients,allergens_tags";
   const response = await fetch(
     `https://world.openfoodfacts.org/api/v2/product/${barcode}.json?fields=${fields}`,
-    { headers: { "User-Agent": USER_AGENT }, signal: AbortSignal.timeout(TIMEOUT_MS), cache: "no-store" },
+    { headers: { "User-Agent": USER_AGENT }, signal: AbortSignal.timeout(TIMEOUT_MS), next: { revalidate: 86_400 } },
   );
   if (response.status === 404) return null;
   if (!response.ok) throw new Error(`Open Food Facts answered ${response.status}`);

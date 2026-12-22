@@ -12,10 +12,15 @@ function words(text: string): Set<string> {
   return new Set((plain.match(/[a-z]{3,}/g) ?? []).map((word) => word.replace(/(?<=[a-z]{3})s$/, "")).filter((word) => !GENERIC.has(word)));
 }
 
-// Comparing with the joined words too, because "Vitamalt" and "Vita Malt" are the same.
+/** The words of `from` that `other` doesn't have. "Vitamalt" has "Vita Malt", and "creamy" counts as "cream". */
 function lacks(from: Set<string>, other: Set<string>): string[] {
   const joined = [...other].join("");
-  return [...from].filter((word) => !other.has(word) && !(word.length >= 4 && joined.includes(word)));
+  const alike = (a: string, b: string) => {
+    const [short, long] = a.length < b.length ? [a, b] : [b, a];
+    return short.length >= 4 && long.startsWith(short) && long.length - short.length <= 2;
+  };
+  return [...from].filter((word) => !other.has(word) && !(word.length >= 4 && joined.includes(word))
+    && ![...other].some((one) => alike(word, one)));
 }
 
 export interface Name {
@@ -54,13 +59,17 @@ export function isExact(title: string, name: string): boolean {
 export const hasTellingWord = (name: string) => words(name).size > 0;
 
 /**
- * How many words a title adds to a name, or null when it lacks one of the name's words.
- * The site may supply missing words, because shops leave their own brand out of the title.
+ * How far a page is from a name: the words its title adds, plus those it lacks, which weigh more.
+ * Null when it is too far to suggest: another brand, or a title with one word instead of another, as in
+ * "Walnut Kiffles" for "Apricot Kiffles".
  */
-export function extraWords(title: string, name: string, site: string): number | null {
+export function distance({ name, brand }: Name, title: string, address: string): number | null {
   const [inTitle, inName] = [words(title), words(name)];
-  if (inName.size === 0 || lacks(inName, words(`${title} ${site}`)).length > 0) return null;
-  return lacks(inTitle, inName).length;
+  const everywhere = `${title} ${spaced(address)}`;
+  if (inName.size === 0 || (brand && !hasBrand(brand, everywhere))) return null;
+  const missing = lacks(inName, words(everywhere)).length;
+  const added = lacks(inTitle, inName).length;
+  return missing > inName.size / 3 || (missing > 0 && added > 0) ? null : missing * 3 + added;
 }
 
 /** The name to search for, or null when it says no more than the brand, as in "Soda" by "Rocky Mountain Soda". */

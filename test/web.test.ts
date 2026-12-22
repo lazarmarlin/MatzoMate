@@ -55,6 +55,11 @@ describe("finding the ingredient list", () => {
     ["none", "A crunchy snack."],
   ])("refuses a list that is %s: %j", (_, page) => expect(findIngredients(page)).toBeNull());
 
+  it("doesn't take the name of the product for its ingredients", () => {
+    const page = "Ingredient List: Osem Bread Crumbs, Panko, Plain\nPhoto\nIngredients\nWheat flour, yeast, salt.\nAllergens";
+    expect(findIngredients(page, "Osem Bread Crumbs, Panko, Plain | Fig")).toBe("Wheat flour, yeast, salt.");
+  });
+
   it("cleans titles", () => {
     expect(productTitle("Osem Bissli, 2.5 oz | Shop")).toBe("Osem Bissli, 2.5 oz");
     expect(productTitle("Sugar-Free Gum - Shop")).toBe("Sugar-Free Gum");

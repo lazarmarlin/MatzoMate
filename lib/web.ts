@@ -1,5 +1,5 @@
 import { findIngredients, hasBarcode, isCatalog, isRecipe, productTitle, urlHasBarcode } from "./page";
-import { extraWords, isExact, isSpecific, isTelling, nameFromBarcode, sameProduct, similarLists, type Name } from "./product-name";
+import { distance, isExact, isSpecific, isTelling, nameFromBarcode, sameProduct, similarLists, type Name } from "./product-name";
 import type { SourceResult } from "./sources";
 import type { Verdict } from "./verdict";
 
@@ -38,8 +38,8 @@ export async function search(query: string, options: { include_domains?: string[
   if (!response.ok) throw new Error(`Web search answered ${response.status}`);
   const pages = ((await response.json()) as { results?: Page[] }).results ?? [];
   // Shows in the server log why a search found nothing.
-  console.log("Web search", JSON.stringify({ query, pages: pages.map(({ url, raw_content }) =>
-    `${findIngredients(raw_content ?? "") ? "list" : "no list"} ${url}`) }));
+  console.log("Web search", JSON.stringify({ query, pages: pages.map(({ url, title, raw_content }) =>
+    `${findIngredients(raw_content ?? "", title) ? "list" : "no list"} ${url}`) }));
   return pages;
 }
 
@@ -48,7 +48,7 @@ const showsBarcode = (page: Page, barcode: string) =>
 
 function read(page: Page, match: "barcode" | "name" | "maybe"): SourceResult[] {
   const text = page.raw_content ?? "";
-  const ingredients = isCatalog(text) ? null : findIngredients(text);
+  const ingredients = isCatalog(text) ? null : findIngredients(text, page.title);
   if (!ingredients || !/^https?:/.test(page.url)) return [];
   if (match !== "barcode" && isRecipe(page.url, page.title, ingredients)) return [];
   const source = new URL(page.url).hostname.replace(/^www\./, "");
@@ -65,14 +65,13 @@ function agreeing(pages: Page[], known: Name): SourceResult[] {
     || results.some((other) => other.source !== result.source && similarLists(result.ingredients!, other.ingredients!)));
 }
 
-/** Pages whose title has every word of the name, closest first. They may be another brand or flavor. */
-function close(pages: Page[], name: string): SourceResult[] {
+/** Pages about similar products, closest first. They may be another flavor. */
+function close(pages: Page[], known: Name): SourceResult[] {
   const found = pages.flatMap((page) => {
-    const site = `${page.title} ${page.url.split("/")[2]?.replace(/[.-]/g, " ")}`;
-    const extra = extraWords(productTitle(page.title) ?? "", name, site);
-    return extra === null ? [] : read(page, "maybe").map((result) => ({ extra, result }));
+    const far = distance(known, productTitle(page.title) ?? "", page.url);
+    return far === null ? [] : read(page, "maybe").map((result) => ({ far, result }));
   });
-  return found.sort((a, b) => a.extra - b.extra).map(({ result }) => result)
+  return found.sort((a, b) => a.far - b.far).map(({ result }) => result)
     .filter((result, index, all) => all.findIndex((other) => other.url === result.url) === index)
     .slice(0, MAX_MATCHES);
 }
@@ -98,7 +97,7 @@ export async function searchWeb(barcode: string, listed: Name | null): Promise<S
   const pages: Page[] = [];
   const searches = [
     () => search(`${known.name} ingredients ${code}`),
-    () => search(`${known.name} ingredients`, { include_domains: INGREDIENT_SITES }),
+    () => search(known.name, { include_domains: INGREDIENT_SITES }),
   ];
   for (const run of searches) {
     pages.push(...(await run()));
@@ -108,7 +107,7 @@ export async function searchWeb(barcode: string, listed: Name | null): Promise<S
   }
   return [
     ...(listed ? [] : [{ source: "web search", url: "", name: known.name, brand: null, ingredients: null, web: "name" as const }]),
-    ...(isTelling(known.name) ? close(pages, known.name) : []), // Not sure enough to decide, so the person picks.
+    ...(isTelling(known.name) ? close(pages, known) : []), // Not sure enough to decide, so the person picks.
   ];
 }
 
@@ -127,7 +126,7 @@ export const toMatch = ({ name, source, url, ingredients }: SourceResult): Found
 
 /** Finds products by a name the person typed. They pick the right one. */
 export async function searchByName(typed: string): Promise<FoundByName[]> {
-  return close(await search(`${typed} ingredients`), typed).map(toMatch);
+  return close(await search(`${typed} ingredients`), { name: typed, brand: null }).map(toMatch);
 }
 
 export const nameSearch = process.env.TAVILY_API_KEY ? searchByName : null;
