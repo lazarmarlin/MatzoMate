@@ -140,6 +140,7 @@ describe("searching the web", () => {
       sameProduct({ name, brand }, title, "https://shop.example/a", text);
     expect(titleMatches("Kosher Dill Pickles", "Liebers Kosher Dill Pickles", "Liebers")).toBe(false);
     expect(titleMatches("Lieber's Kosher Dill Pickles", "Liebers Kosher Dill Pickles", "Liebers")).toBe(true);
+    expect(titleMatches("Mint thins chocolate, mint by Paskesz Candy Company: calories and nutrition facts", "Paskesz Chocolate mint thins", "Paskesz")).toBe(true);
     expect(titleMatches("Osem Bissli Wheat Snacks", "Osem Bissli Smokey Wheat Snacks", "Osem")).toBe(false);
     const name = "Osem Bissli Smokey Flavored Wheat Snacks";
     expect(titleMatches("Osem Smokey Bissli", name)).toBe(true);

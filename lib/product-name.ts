@@ -3,12 +3,16 @@ const GENERIC = new Set(
   `the and for with from pack packs count size bag box can cans bottle jar case each per oz ounce ounces fl gram grams kg
   lb lbs pound ml liter litre kosher food foods grocery product products brand snack snacks drink drinks beverage beverages
   non alcoholic alcohol free flavor flavored flavour flavoured natural new shop store buy online delivery ingredients price
+  calorie calories nutrition facts company inc llc corp
   save order pickup near same day instacart walmart
   biere sans alcool avec boisson aux des les goût gout saveur`.split(/\s+/),
 );
 
+/** The end of a maker's name, as in "Paskesz Candy Company" or "Wegmans Food Markets, Inc". */
+const MAKER = /\b(?:candy|food|foods|baking|bakery) (?:company|co|markets?|products)\b/g;
+
 function words(text: string): Set<string> {
-  const plain = text.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase().replace(/['’]/g, "");
+  const plain = text.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase().replace(/['’]/g, "").replace(MAKER, " ");
   return new Set((plain.match(/[a-z]{3,}/g) ?? []).map((word) => word.replace(/(?<=[a-z]{3})s$/, "")).filter((word) => !GENERIC.has(word)));
 }
 
