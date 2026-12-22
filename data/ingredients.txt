@@ -11,32 +11,6 @@
 # [allowed]   Exceptions. "rice flour" here stops "flour" from flagging it.
 
 [chametz]
-wheat
-wheatberry
-barley
-rye
-oat
-oatmeal
-spelt
-flour
-semolina
-durum
-farina
-farro
-emmer
-einkorn
-kamut
-khorasan
-triticale
-bulgur
-couscous
-freekeh
-graham
-seitan
-gluten
-panko
-bread crumb
-breadcrumb
 malt
 malted
 beer
@@ -49,22 +23,16 @@ bourbon
 brewer's yeast
 brewers yeast
 sourdough
-
-[check]
+nutritional yeast
 yeast
 yeast extract
 autolyzed yeast
 baking powder
 starch
 food starch
-modified food starch
-modified starch
 maltodextrin
 dextrin
 dextrose
-glucose
-glucose syrup
-caramel color
 vinegar
 distilled vinegar
 alcohol
@@ -80,12 +48,6 @@ natural flavouring
 flavour
 flavouring
 vanilla extract
-enzyme
-citric acid
-ascorbic acid
-xanthan gum
-msg
-monosodium glutamate
 riboflavin
 niacin
 thiamin
@@ -103,48 +65,17 @@ pasta
 noodle
 bread
 cereal
+root beer
+ginger beer
+birch beer
+ginger ale
+
+[check]
 matzo
 matzah
-iodized salt
 
 [kitniyot]
-corn
-cornstarch
-corn starch
-corn syrup
-rice
-soy
-soya
-soybean
-soy lecithin
-edamame
-bean
-green bean
-chickpea
-garbanzo
-lentil
-pea
-buckwheat
-millet
-sorghum
-teff
-mustard
-sesame
-tahini
-sunflower
-poppy seed
-caraway
-cardamom
-fennel
-fenugreek
-flax
-flaxseed
-linseed
-hemp seed
-canola
-rapeseed
-peanut
-amaranth
+
 
 [allowed]
 # These flours are not made from the five grains.
@@ -181,13 +112,8 @@ wheat free
 wheat-free
 potato starch
 tapioca starch
-root beer
-ginger beer
-birch beer
-ginger ale
 vanilla bean
 cocoa bean
 cacao bean
 coffee bean
 locust bean gum
-nutritional yeast
