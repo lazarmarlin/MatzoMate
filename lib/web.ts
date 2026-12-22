@@ -29,7 +29,13 @@ export async function search(query: string): Promise<Page[]> {
     cache: "no-store",
   });
   if (!response.ok) throw new Error(`Web search answered ${response.status}`);
-  return ((await response.json()) as { results?: Page[] }).results ?? [];
+  const pages = ((await response.json()) as { results?: Page[] }).results ?? [];
+  // Shows in the server log why a search found nothing.
+  console.log("Web search", JSON.stringify({ query, pages: pages.map((page) => ({
+    url: page.url, title: page.title, text: page.raw_content?.length ?? 0, ingredients: !!findIngredients(page.raw_content ?? ""),
+    near: (page.raw_content ?? "").match(/ingredients?\b[^]{0,160}/i)?.[0],
+  })) }));
+  return pages;
 }
 
 const showsBarcode = (page: Page, barcode: string) =>
