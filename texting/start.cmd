@@ -1,0 +1,70 @@
+@echo off
+rem Double-click this on Windows. It installs what is missing and starts the texting program.
+setlocal
+title Matzo Mate texting
+cd /d "%~dp0.."
+
+set NEW=
+where node >nul 2>nul
+if errorlevel 1 (
+  echo Installing Node...
+  winget install --exact --id OpenJS.NodeJS.LTS --source winget
+  set NEW=1
+)
+if not "%ADB_PATH%"=="" goto haveadb
+where adb >nul 2>nul
+if errorlevel 1 (
+  echo Installing adb...
+  winget install --exact --id Google.PlatformTools --source winget
+  set NEW=1
+)
+:haveadb
+if defined NEW (
+  echo.
+  echo Close this window and double-click start.cmd again, so that Windows finds what was installed.
+  goto end
+)
+
+node -e "const [a,b]=process.versions.node.split('.');process.exit(a*100+ +b<2218?1:0)"
+if errorlevel 1 (
+  echo Node is too old. Install version 22.18 or later from https://nodejs.org
+  goto end
+)
+
+if not exist node_modules\zxing-wasm (
+  echo Setting up. This takes a minute the first time...
+  call npm install --no-fund --no-audit
+  if errorlevel 1 goto end
+)
+
+if not exist texting\.env (
+  copy texting\.env.example texting\.env >nul
+  echo.
+  echo Notepad opens the settings. Paste the Vercel secret after BYPASS_SECRET= and save.
+  start "" /wait notepad texting\.env
+  pause
+)
+
+:menu
+echo.
+echo   1  Check the phone and the app. Sends nothing.
+echo   2  Practice: show replies here. Sends nothing.
+echo   3  Answer real texts.
+echo   4  Change the settings.
+echo   5  Quit
+choice /c 12345 /n /m "Type a number: "
+if errorlevel 5 exit /b
+if errorlevel 4 (
+  start "" /wait notepad texting\.env
+  goto menu
+)
+set MODE=
+if errorlevel 3 goto start
+if errorlevel 2 (set MODE=--dry-run) else set MODE=--check
+:start
+node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON texting/main.ts %MODE%
+goto menu
+
+:end
+echo.
+pause

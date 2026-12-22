@@ -50,6 +50,16 @@ export function sendCommand(sim: number, to: string, text: string): string {
     : `service call isms 8 ${start} i32 ${parts.length} ${parts.map((part) => `s16 ${quote(part)}`).join(" ")} i32 -1 i32 -1 i32 1 i64 0`;
 }
 
+/** Explains the usual connection problems. */
+function friendly(problem: string): string {
+  if (/no devices|device .*not found|device offline/.test(problem)) {
+    return "No phone found. Plug it in, unlock it and turn on USB debugging. On Windows, some phones also need their maker's USB driver.";
+  }
+  if (/unauthorized/.test(problem)) return "Unlock the phone and accept the question about USB debugging.";
+  if (/more than one device/.test(problem)) return "More than one phone is connected. Set PHONE_SERIAL in texting/.env.";
+  return problem;
+}
+
 export class Phone {
   readonly #adb: string;
   readonly #device: string[];
@@ -69,7 +79,7 @@ export class Phone {
       child.on("error", (error: NodeJS.ErrnoException) =>
         reject(new PhoneError(error.code === "ENOENT" ? "adb isn't installed, or ADB_PATH in texting/.env is wrong." : error.message)));
       child.on("close", (code) =>
-        code === 0 ? resolve(Buffer.concat(out)) : reject(new PhoneError(problem.trim() || `adb stopped with code ${code}`)));
+        code === 0 ? resolve(Buffer.concat(out)) : reject(new PhoneError(friendly(problem.trim()) || `adb stopped with code ${code}`)));
     });
   }
 

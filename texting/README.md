@@ -13,19 +13,28 @@ It needs Android 11 or later and a SIM that can text.
 3. Leave mobile data on. Picture messages usually need it.
 4. Plug the phone in and accept the question about USB debugging.
 
-## Set up the computer
+## On Windows
+
+1. Download the code as a [ZIP file](https://github.com/lazarmarlin/MatzoMate/archive/refs/heads/claude/project-thread-499x23.zip), right-click it and choose **Extract all**.
+2. In the extracted folder, open `texting` and double-click `start.cmd`. If Windows warns about it, choose **More info**, then **Run anyway**.
+3. The first time, it installs Node and adb, and asks you to open it again. Then Notepad opens the settings: paste the Vercel secret after `BYPASS_SECRET=` and save.
+4. Choose what to do from the menu. Start with 1, then 2.
+
+If the check says that there is no device, unlock the phone, accept the USB debugging question and try again. Some phones also need their maker's [USB driver](https://developer.android.com/studio/run/oem-usb).
+
+## On a Mac or Linux
 
 1. Install [Node](https://nodejs.org) 22.18 or later and [adb](https://developer.android.com/tools/releases/platform-tools) (on a Mac with Homebrew: `brew install android-platform-tools`).
 2. In this repository, run `npm install`.
 3. Copy `texting/.env.example` to `texting/.env` and fill in `BYPASS_SECRET`.
 
-## Run it
-
 | Command | What it does |
 | --- | --- |
-| `npm run texting -- --check` | Checks the phone and the app. Sends nothing. |
-| `npm run texting -- --dry-run` | Reads new texts and shows its replies on the screen. Sends nothing, but lookups are real and can cost money. |
+| `npm run texting:check` | Checks the phone and the app. Sends nothing. |
+| `npm run texting:practice` | Reads new texts and shows its replies on the screen. Sends nothing, but lookups are real and can cost money. |
 | `npm run texting` | Answers texts. |
+
+## While it runs
 
 The computer has to stay awake and the program has to keep running. After a break it answers only texts from the last hour.
 

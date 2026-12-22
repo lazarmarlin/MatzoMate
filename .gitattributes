@@ -1,0 +1,2 @@
+# Windows needs its own line endings here, also in the ZIP download.
+*.cmd -text
