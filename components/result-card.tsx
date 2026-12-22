@@ -7,6 +7,7 @@ import type { NameMatch } from "@/lib/web";
 import { LabelForm } from "./label-form";
 import { VERDICT } from "./verdict-text";
 import { MatchList, NameForm } from "./name-form";
+import { PhotoButton } from "./photo-button";
 
 export interface Scan {
   id: string;
@@ -36,8 +37,10 @@ export function ResultCard({ scan, onLabel, onClearLabel, onPick, onClearPick, o
   onRetry: () => void;
 }) {
   const [editing, setEditing] = useState<"label" | "name" | null>(null);
+  const [photo, setPhoto] = useState<File | null>(null);
   const { result } = scan;
   const status = scan.state === "done" && result ? result.status : null;
+  const canName = (status === "unknown" || scan.state === "unavailable") && scan.barcode !== null && !scan.from;
   const title = result?.name ?? (scan.barcode ? "Unnamed product" : "Label");
   const groups = ORDER.map((flag) => ({ flag, items: result?.ingredients.filter((item) => item.flag === flag) ?? [] }))
     .filter((group) => group.items.length > 0);
@@ -65,7 +68,7 @@ export function ResultCard({ scan, onLabel, onClearLabel, onPick, onClearPick, o
       {status === "unknown" && (
         <>
           <p>{result?.url ? `${result.source} has this product, but not its ingredients in English.`
-            : result?.name ? "Neither food database has this product." : `No source knows this barcode${result?.ai === "done" ? ", and an AI search didn't find it either" : ""}. Search by name with the brand and product on the package, and the app will look for its ingredients.`}</p>
+            : result?.name ? "Neither food database has this product." : `No source knows this barcode${result?.ai === "done" ? ", and an AI search didn't find it either" : ""}. Photograph the front of the package or type its name, and the app will look for the ingredients.`}</p>
           {scan.deeper && <p>Now an AI is searching the web and reading pages. This can take a minute or two. You can scan other products meanwhile.</p>}
           {result?.ai === "failed" && <p>The AI search didn&apos;t work this time. You can try again.</p>}
           {!scan.deeper && (result?.searched || (result?.ai === "done" && (result.name || result.matches))) && (
@@ -97,15 +100,16 @@ export function ResultCard({ scan, onLabel, onClearLabel, onPick, onClearPick, o
       {editing === "label" ? (
         <LabelForm onCancel={() => setEditing(null)} onSubmit={async (text) => { await onLabel(text); setEditing(null); }} />
       ) : editing === "name" ? (
-        <NameForm barcode={scan.barcode!} start={[result?.brand, result?.name].filter(Boolean).join(" ")} onCancel={() => setEditing(null)} onPick={(match) => { onPick(match); setEditing(null); }} />
+        <NameForm barcode={scan.barcode!} start={[result?.brand, result?.name].filter(Boolean).join(" ")} photo={photo} onCancel={() => setEditing(null)} onPick={(match) => { onPick(match); setEditing(null); }} />
       ) : scan.state !== "checking" && (
         <div className="row">
+          {canName && <PhotoButton main={status === "unknown" && !result?.name} onPhoto={(file) => { setPhoto(file); setEditing("name"); }} />}
           {(scan.state === "unavailable" || result?.ai === "failed") && <button onClick={onRetry}>Try again</button>}
           <button className={status === "unknown" && result?.name ? "" : "quiet"} onClick={() => setEditing("label")}>
             {status === "unknown" || scan.state === "unavailable" ? "Check the label" : "Label says something else"}
           </button>
-          {(status === "unknown" || scan.state === "unavailable") && scan.barcode && !scan.from && (
-            <button className={status === "unknown" && !result?.name ? "" : "quiet"} onClick={() => setEditing("name")}>Search by name</button>
+          {canName && (
+            <button className="quiet" onClick={() => { setPhoto(null); setEditing("name"); }}>Search by name</button>
           )}
           {scan.from === "pick" && <button className="quiet" onClick={onClearPick}>Wrong product</button>}
           {scan.from === "label" && scan.barcode && <button className="quiet" onClick={onClearLabel}>Remove my label</button>}

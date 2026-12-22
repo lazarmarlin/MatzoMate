@@ -65,9 +65,10 @@ summary::before { content: "+"; margin-right: 8px; }
 details[open] summary::before { content: "–"; }
 
 .label-form { display: grid; gap: 10px; }
-.label-form input[type="file"] { position: absolute; width: 1px; height: 1px; opacity: 0; }
-.label-form .button { position: relative; }
-.label-form .button:focus-within { outline: 3px solid var(--accent); outline-offset: 2px; }
+.button input[type="file"] { position: absolute; width: 1px; height: 1px; opacity: 0; }
+.button:has(input) { position: relative; }
+.button:focus-within { outline: 3px solid var(--accent); outline-offset: 2px; }
+.front-photo { width: 100%; display: grid; gap: 6px; }
 
 .history { margin-top: 12px; }
 .history ul { list-style: none; padding: 0; }

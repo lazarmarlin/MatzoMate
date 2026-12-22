@@ -84,8 +84,8 @@ const address = (url: string) => url.replace(/^https?:\/\/(?:www\.)?/, "").repla
 const site = (url: string) => address(url).split("/")[0];
 
 /** The AI only points at a page. Its list counts if that page really has it, complete. */
-function verified(reported: Reported[], opened: Opened[], barcode: string, known: Name | null): SourceResult[] {
-  const shows = (page: Opened) => urlHasBarcode(page.url, barcode) || (!isCatalog(page.text) && hasBarcode(`${page.title}\n${page.text}`, barcode));
+function verified(reported: Reported[], opened: Opened[], barcode: string | null, known: Name | null): SourceResult[] {
+  const shows = (page: Opened) => barcode !== null && (urlHasBarcode(page.url, barcode) || (!isCatalog(page.text) && hasBarcode(`${page.title}\n${page.text}`, barcode)));
   // Without a name, a page with this barcode has to show which product it is.
   const identified = known !== null || opened.some(shows);
   const results = reported.flatMap((report): SourceResult[] => {
@@ -116,12 +116,12 @@ function verified(reported: Reported[], opened: Opened[], barcode: string, known
 }
 
 /** Lets an AI search the web and read pages. It costs money, so it runs only when everything else fell short. */
-export async function searchWithAI(barcode: string, known: Name | null): Promise<SourceResult[]> {
+export async function searchWithAI(barcode: string | null, known: Name | null): Promise<SourceResult[]> {
   const client = new Anthropic({ timeout: TIMEOUT_MS, maxRetries: 1 });
-  const code = barcode.length === 13 && barcode.startsWith("0") ? barcode.slice(1) : barcode;
+  const code = barcode?.length === 13 && barcode.startsWith("0") ? barcode.slice(1) : barcode;
   const messages: Anthropic.MessageParam[] = [{
     role: "user",
-    content: `Barcode: ${code}\nName: ${known?.name ?? "not known"}\nBrand: ${known?.brand ?? "not known"}`,
+    content: `Barcode: ${code ?? "not known"}\nName: ${known?.name ?? "not known"}\nBrand: ${known?.brand ?? "not known"}`,
   }];
   const content: Anthropic.ContentBlock[] = [];
   const used = { input: 0, cached: 0, output: 0, searches: 0 };
