@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { normalizeBarcode } from "@/lib/barcode";
 import { clearHistory, getHistory, getLabel, getPick, remember, saveLabel, savePick, type HistoryEntry } from "@/lib/history";
 import type { CheckResult } from "@/lib/lookup";
+import { isExact } from "@/lib/product-name";
 import type { Status, Verdict } from "@/lib/verdict";
 import type { FoundByName, NameMatch } from "@/lib/web";
 import { LabelForm } from "./label-form";
@@ -27,6 +28,9 @@ async function checkLabel(text: string): Promise<Verdict> {
   return response.json();
 }
 
+const nothing = (barcode: string | null): CheckResult =>
+  ({ barcode, name: null, brand: null, source: null, url: null, web: null, status: "unknown", ingredients: [] });
+
 const picked = (barcode: string, { name, source, url }: FoundByName, verdict: Verdict): CheckResult =>
   ({ barcode, name, brand: null, source, url, web: "name", ...verdict });
 
@@ -40,6 +44,10 @@ export function App({ listSize }: { listSize: number }) {
   const [problem, setProblem] = useState<string | null>(null);
   const pending = useRef(new Set<string>());
   const soundOn = useRef(sound);
+  /** Counts the answers for each scan, so that a slow search can't replace a newer one. */
+  const turns = useRef(new Map<string, number>());
+  /** What the person said is not the product, so that scanning it again doesn't ask the same. */
+  const rejected = useRef(new Map<string, FoundByName[]>());
 
   useEffect(() => setHistory(getHistory()), []);
   useEffect(() => {
@@ -47,13 +55,20 @@ export function App({ listSize }: { listSize: number }) {
     if (!sound) window.speechSynthesis?.cancel();
   }, [sound]);
 
-  const announce = useCallback((name: string | null, status: Status) => {
+  const turn = useCallback((id: string) => {
+    const mine = (turns.current.get(id) ?? 0) + 1;
+    turns.current.set(id, mine);
+    return () => turns.current.get(id) === mine;
+  }, []);
+
+  const announce = useCallback((name: string | null, status: Status, asking = false) => {
     navigator.vibrate?.(status === "chametz" ? [100, 50, 100] : 40);
     if (!soundOn.current) return;
-    if (status !== "unknown") {
+    if (status === "chametz" || (status === "none_found" && !asking)) {
       new Audio(`/sounds/${status === "chametz" ? "error" : "ding"}.mp3`).play().catch(() => {});
     }
-    window.speechSynthesis?.speak(new SpeechSynthesisUtterance(`${(name ?? "This product").slice(0, 50)}: ${SPOKEN[status]}`));
+    const spoken = `${(name ?? "This product").slice(0, 50)}: ${SPOKEN[status]}`;
+    window.speechSynthesis?.speak(new SpeechSynthesisUtterance(asking ? `Best match, ${spoken} Is this the right product?` : spoken));
   }, []);
 
   const put = useCallback((scan: Scan) => {
@@ -62,13 +77,35 @@ export function App({ listSize }: { listSize: number }) {
       : [scan, ...all]);
   }, []);
 
-  const finish = useCallback((scan: Scan, result: CheckResult, from?: Scan["from"]) => {
-    put({ ...scan, state: "done", result, from, deeper: false });
-    announce(result.name, result.status);
+  /** Shows the best match and asks if it is the right product. False when the person rejected all of them. */
+  const propose = useCallback((scan: Scan, matches: NameMatch[], next: string | null): boolean => {
+    const no = rejected.current.get(scan.id) ?? [];
+    // Another shop with the same product isn't another answer.
+    const left = matches.filter((match) => !no.some(({ url, name }) => url === match.url || isExact(match.name, name)));
+    if (left.length === 0) return false;
+    const [{ name, verdict }] = left;
+    put({ ...scan, state: "done", guess: { matches: left, next }, from: undefined, rejected: false, deeper: false });
+    announce(name, verdict.status, true);
+    setHistory(remember({ barcode: scan.barcode!, name, status: verdict.status, unconfirmed: true }));
+    return true;
+  }, [announce, put]);
+
+  const finish = useCallback((scan: Scan, result: CheckResult, from?: Scan["from"], quiet = false) => {
+    if (result.matches && !from) {
+      const { matches, ...rest } = result;
+      // What is left when the person says no to all of them.
+      const unknown: CheckResult = result.status === "unknown" ? rest
+        : { ...rest, ...nothing(result.barcode) };
+      if (propose({ ...scan, result: unknown }, matches, null)) return;
+      put({ ...scan, state: "done", result: unknown, rejected: true, deeper: false });
+      return;
+    }
+    put({ ...scan, state: "done", result, from, guess: undefined, rejected: false, deeper: false });
+    if (!quiet) announce(result.name, result.status);
     if (result.barcode) {
       setHistory(remember({ barcode: result.barcode, name: result.name ?? "Unnamed product", status: result.status }));
     }
-  }, [announce, put]);
+  }, [announce, propose, put]);
 
   const check = useCallback(async (input: string, format?: string) => {
     const barcode = normalizeBarcode(input, format);
@@ -79,6 +116,7 @@ export function App({ listSize }: { listSize: number }) {
     setProblem(null);
     if (pending.current.has(barcode)) return true;
     pending.current.add(barcode);
+    const current = turn(barcode);
     const scan: Scan = { id: barcode, barcode, state: "checking" };
     setScans((all) => [scan, ...all.filter((item) => item.id !== barcode)]);
     try {
@@ -90,8 +128,8 @@ export function App({ listSize }: { listSize: number }) {
         finish(scan, { barcode, name: found?.name ?? null, brand: found?.brand ?? null, source: null, url: null, web: null, ...verdict }, "label");
         return true;
       }
-      // A choice made by name is only for products that nobody has.
-      const pick = found?.status === "unknown" ? getPick(barcode) : null;
+      // A confirmed product is only for barcodes that no source has.
+      const pick = found && (found.status === "unknown" || found.web === "name") ? getPick(barcode) : null;
       if (pick) finish(scan, picked(barcode, pick, await checkLabel(pick.ingredients)), "pick");
       else if (found?.ai === "next") {
         // Show what is known so far, because the AI search can take a minute or two.
@@ -99,7 +137,7 @@ export function App({ listSize }: { listSize: number }) {
         const deep: CheckResult = await fetch(`/api/check/${barcode}?deep`)
           .then((answer) => (answer.ok ? answer.json() : null)).catch(() => null) ?? { ...found, ai: "failed" };
         // The person may have answered it themselves in the meantime.
-        if (!getLabel(barcode) && !getPick(barcode)) finish(scan, deep);
+        if (current()) finish(scan, deep);
       }
       else if (found) finish(scan, found);
       else put({ ...scan, state: "unavailable" });
@@ -109,19 +147,52 @@ export function App({ listSize }: { listSize: number }) {
       pending.current.delete(barcode);
     }
     return true;
-  }, [finish, put]);
+  }, [finish, put, turn]);
 
   const label = useCallback(async (scan: Scan, text: string) => {
     const verdict = await checkLabel(text);
     if (scan.barcode) saveLabel(scan.barcode, text);
+    turn(scan.id);
     const { barcode, result } = scan;
     finish(scan, { barcode, name: result?.name ?? null, brand: result?.brand ?? null, source: null, url: null, web: null, ...verdict }, "label");
-  }, [finish]);
+  }, [finish, turn]);
 
-  const pick = useCallback((scan: Scan, { verdict, ...match }: NameMatch) => {
+  /** Shows what a search by name found. */
+  const found = useCallback((scan: Scan, matches: NameMatch[], typed: string, more: boolean) => {
+    turn(scan.id);
+    rejected.current.delete(scan.id); // They searched again, so an earlier no may have been a mistake.
+    propose({ ...scan, typed, result: scan.result ?? nothing(scan.barcode) }, matches, more ? typed : null);
+  }, [propose, turn]);
+
+  const confirm = useCallback((scan: Scan) => {
+    const { verdict, ...match } = scan.guess!.matches[0];
+    turn(scan.id);
     savePick(scan.barcode!, match);
-    finish(scan, picked(scan.barcode!, match, verdict), "pick");
-  }, [finish]);
+    finish(scan, picked(scan.barcode!, match, verdict), "pick", true);
+  }, [finish, turn]);
+
+  const reject = useCallback(async (scan: Scan) => {
+    const barcode = scan.barcode!;
+    const wrong = scan.guess?.matches[0] ?? getPick(barcode);
+    if (wrong) rejected.current.set(scan.id, [...(rejected.current.get(scan.id) ?? []), wrong]);
+    if (!scan.guess) { // It was confirmed before.
+      savePick(barcode, null);
+      check(barcode);
+      return;
+    }
+    const current = turn(scan.id);
+    const { matches, next } = scan.guess;
+    if (propose(scan, matches, next)) return;
+    const over: Scan = { ...scan, guess: undefined, rejected: true, deeper: false };
+    if (next) {
+      put({ ...over, rejected: false, deeper: true });
+      const answer: { matches: NameMatch[] } | null = await fetch(`/api/name?q=${encodeURIComponent(next)}&deep=${barcode}`)
+        .then((response) => (response.ok ? response.json() : null)).catch(() => null);
+      if (!current() || (answer && propose(over, answer.matches, null))) return;
+    }
+    put(over);
+    setHistory(remember({ barcode, name: scan.result?.name ?? "Unnamed product", status: "unknown" }));
+  }, [check, propose, put, turn]);
 
   return (
     <main>
@@ -156,8 +227,9 @@ export function App({ listSize }: { listSize: number }) {
       <section aria-label="Results" aria-live="polite">
         {scans.map((scan) => (
           <ResultCard key={scan.id} scan={scan} onLabel={(text) => label(scan, text)}
-            onPick={(match) => pick(scan, match)}
-            onClearPick={() => { savePick(scan.barcode!, null); check(scan.barcode!); }}
+            onFound={(...search) => found(scan, ...search)}
+            onConfirm={() => confirm(scan)}
+            onReject={() => reject(scan)}
             onRetry={() => check(scan.barcode!)}
             onClearLabel={() => { saveLabel(scan.barcode!, null); check(scan.barcode!); }} />
         ))}
@@ -174,7 +246,7 @@ export function App({ listSize }: { listSize: number }) {
               <li key={entry.barcode}>
                 <button onClick={() => { check(entry.barcode); window.scrollTo({ top: 0, behavior: "smooth" }); }}>
                   <span>{entry.name}</span>
-                  <span className={`tag ${entry.status}`}>{VERDICT[entry.status]}</span>
+                  <span className={`tag ${entry.unconfirmed ? "unknown" : entry.status}`}>{entry.unconfirmed ? "Not confirmed" : VERDICT[entry.status]}</span>
                 </button>
               </li>
             ))}

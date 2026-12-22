@@ -79,5 +79,7 @@ footer { margin-top: 12px; }
 
 .name-form { display: grid; gap: 10px; }
 .name-form input { background: var(--bg); }
-.matches { list-style: none; padding: 0; display: grid; gap: 8px; }
-.matches button { width: 100%; min-height: 56px; padding: 8px 14px; display: grid; justify-content: start; justify-items: start; gap: 2px; font-weight: 500; text-align: left; overflow-wrap: anywhere; }
+.card.guess { border-style: dashed; }
+.question { display: grid; gap: 8px; padding-top: 12px; border-top: 1px solid var(--line); }
+.question h3 { font-size: 18px; }
+.question button { flex: 1; }

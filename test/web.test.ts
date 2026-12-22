@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { findIngredients, hasBarcode, isCatalog, productTitle, urlHasBarcode } from "../lib/page";
 import { sameProduct, searchName } from "../lib/product-name";
 import { parseList } from "../lib/list";
-import { lookup, SEARCH_VERSION, SourcesUnavailable } from "../lib/lookup";
+import { combine, lookup, SEARCH_VERSION, SourcesUnavailable } from "../lib/lookup";
 import type { Saved, Store } from "../lib/store";
 import { searchByName, searchWeb } from "../lib/web";
 
@@ -121,6 +121,14 @@ describe("searching the web", () => {
     for (const page of [other, right]) fetch.mockResolvedValueOnce(new Response(JSON.stringify({ results: [page] })));
     expect(await searchByName("Rainbow mango basil seed drinks")).toMatchObject([{ source: "shop.example" }]);
     expect(fetch).toHaveBeenCalledTimes(2);
+  });
+  it("asks about a product that was matched by name, but not about one with the barcode", () => {
+    const result = (name: string, web: "name" | "barcode" | "maybe", ingredients: string, ai = false) =>
+      ({ source: "a.example", url: `https://a.example/${name}`, name, brand: null, ingredients, web, ai });
+    const names = (...results: ReturnType<typeof result>[]) => combine(code, results, rules).matches?.map(({ name }) => name);
+    expect(names(result("close", "maybe", "salt"), result("ai", "maybe", "salt", true), result("same", "name", "wheat"))).toEqual(["same", "ai", "close"]);
+    expect(combine(code, [result("same", "name", "wheat")], rules)).toMatchObject({ status: "chametz", web: "name" });
+    expect(names(result("exact", "barcode", "salt"), result("close", "maybe", "wheat"))).toBeUndefined();
   });
   it("offers close products without deciding, and keeps them for the next person", async () => {
     const pages = [

@@ -5,6 +5,8 @@ export interface HistoryEntry {
   barcode: string;
   name: string;
   status: Status;
+  /** True while the person hasn't said that this is the right product. */
+  unconfirmed?: boolean;
 }
 
 const KEY = "matzomate.history";
@@ -49,7 +51,7 @@ export function saveLabel(barcode: string, text: string | null) {
   write(LABELS, labels);
 }
 
-/** The product that the person picked by name for a barcode nobody has. It stays on this device. */
+/** The product that the person confirmed for a barcode, after it was matched by name. It stays on this device. */
 export const getPick = (barcode: string): FoundByName | null => read<Record<string, FoundByName>>(PICKS, {})[barcode] ?? null;
 
 export function savePick(barcode: string, pick: FoundByName | null) {
