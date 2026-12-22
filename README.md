@@ -1,0 +1,42 @@
+# Matzo Mate
+
+Scan a product's barcode and see whether its ingredients include chametz.
+
+A result is one of three things: **Contains chametz**, **No chametz found**, or **Unknown**.
+Ingredients can't prove that a product is kosher for Passover, so the app never says that it is.
+
+## Change the ingredient list
+
+[`data/ingredients.txt`](data/ingredients.txt) decides every verdict. The notes at the top explain its four headings.
+If a line is under no heading, or under two, the build stops with the line number, so a broken list never goes live.
+
+## Run it
+
+Needs Node 22 or later.
+
+```
+npm install
+npm run dev
+```
+
+Phones only allow the camera on `https` pages, so test scanning on a deployed copy.
+
+| Command | What it does |
+| --- | --- |
+| `npm test` | Runs the tests |
+| `npm run typecheck` | Checks the types |
+| `npm run build` | Makes a production build |
+
+## Settings
+
+Both are optional. Set them in Vercel, or in `.env.local` on your computer. See [`.env.example`](.env.example).
+
+- `DATABASE_URL`: a Postgres database on Neon, which remembers products between lookups. The app creates its own table.
+- `USDA_API_KEY`: a free key. Without it, USDA allows only a few lookups an hour.
+
+## How it works
+
+1. The browser reads the barcode. Browsers without a barcode reader, such as Safari on iPhones, use a bundled one.
+2. The server asks Open Food Facts and USDA FoodData Central at the same time and accepts only an exact barcode match.
+3. The ingredients are compared with the list. If the two sources disagree, the one that found chametz wins.
+4. If neither has the ingredients, you can photograph or type the label. Photos are read on the device and never uploaded.

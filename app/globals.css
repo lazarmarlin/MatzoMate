@@ -1,0 +1,74 @@
+:root {
+  --bg: #12100d;
+  --surface: #1d1a16;
+  --line: #39332b;
+  --text: #f3ece0;
+  --muted: #aea392;
+  --accent: #e9c98f;
+  --chametz: #ff8a7a;
+  --clear: #8fd3a5;
+  --unknown: #e9c98f;
+}
+* { box-sizing: border-box; margin: 0; }
+body { background: var(--bg); color: var(--text); font: 16px/1.45 system-ui, sans-serif; }
+main { max-width: 560px; margin: 0 auto; padding: max(16px, env(safe-area-inset-top)) 16px 40px; display: grid; gap: 12px; }
+header, .history-head { display: flex; align-items: center; justify-content: space-between; }
+h1 { font-size: 22px; letter-spacing: -0.01em; }
+h2 { font-size: 18px; line-height: 1.25; overflow-wrap: anywhere; }
+h3 { font-size: 13px; font-weight: 600; }
+a { color: inherit; }
+
+button, .button {
+  min-height: 48px; padding: 0 18px; border: 1px solid var(--accent); border-radius: 10px;
+  background: var(--accent); color: #221a0c; font: 600 16px/1.2 system-ui, sans-serif; cursor: pointer;
+  display: inline-flex; align-items: center; justify-content: center;
+}
+button:disabled, .busy { opacity: 0.55; cursor: default; }
+.quiet { background: transparent; border-color: var(--line); color: var(--text); }
+.small { min-height: 44px; padding: 0 12px; font-size: 14px; font-weight: 500; }
+.wide { width: 100%; min-height: 56px; font-size: 18px; }
+.link { min-height: 44px; padding: 0; border: 0; background: none; color: var(--muted); font-weight: 500; font-size: 15px; text-decoration: underline; text-underline-offset: 3px; justify-self: start; }
+:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+
+input, textarea {
+  width: 100%; padding: 12px 14px; border: 1px solid var(--line); border-radius: 10px;
+  background: var(--surface); color: var(--text); font: 16px/1.4 system-ui, sans-serif;
+}
+input::placeholder { color: var(--muted); }
+textarea { resize: vertical; background: var(--bg); }
+.row { display: flex; flex-wrap: wrap; gap: 8px; }
+.entry { flex-wrap: nowrap; }
+.notice { padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; color: var(--accent); font-size: 15px; }
+
+.viewfinder { position: relative; aspect-ratio: 4 / 3; overflow: hidden; border-radius: 14px; background: #000; }
+.viewfinder video { width: 100%; height: 100%; object-fit: cover; }
+.viewfinder span { position: absolute; inset: 32% 12%; border: 2px solid var(--accent); border-radius: 10px; }
+
+section[aria-label="Results"] { display: grid; gap: 12px; }
+.card { display: grid; gap: 10px; padding: 16px; border: 1px solid var(--line); border-radius: 14px; background: var(--surface); }
+.verdict { font-size: 26px; font-weight: 700; line-height: 1.15; letter-spacing: -0.015em; color: var(--muted); }
+.card.chametz { border-color: var(--chametz); }
+.card.chametz .verdict, .tag.chametz { color: var(--chametz); }
+.card.none_found .verdict, .tag.none_found { color: var(--clear); }
+.card.unknown .verdict, .tag.unknown { color: var(--unknown); }
+.meta, .source, footer { color: var(--muted); font-size: 14px; }
+.group ul { list-style: none; padding: 0; margin-top: 6px; display: flex; flex-wrap: wrap; gap: 6px; }
+.group li { padding: 4px 10px; border: 1px solid var(--line); border-radius: 8px; font-size: 15px; overflow-wrap: anywhere; }
+.group h3 { color: var(--muted); }
+.group.chametz h3, .group.trace h3 { color: var(--chametz); }
+.group.chametz li { border-color: var(--chametz); }
+summary { min-height: 44px; display: flex; align-items: center; color: var(--muted); cursor: pointer; font-size: 15px; }
+summary::before { content: "+"; margin-right: 8px; }
+details[open] summary::before { content: "–"; }
+
+.label-form { display: grid; gap: 10px; }
+.label-form input[type="file"] { position: absolute; width: 1px; height: 1px; opacity: 0; }
+.label-form .button { position: relative; }
+.label-form .button:focus-within { outline: 3px solid var(--accent); outline-offset: 2px; }
+
+.history { margin-top: 12px; }
+.history ul { list-style: none; padding: 0; }
+.history li { border-top: 1px solid var(--line); }
+.history li button { width: 100%; min-height: 52px; padding: 8px 0; justify-content: space-between; gap: 12px; border: 0; background: none; color: var(--text); font-weight: 500; text-align: left; }
+.tag { flex-shrink: 0; font-size: 14px; }
+footer { margin-top: 12px; }
