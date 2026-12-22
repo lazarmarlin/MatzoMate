@@ -41,6 +41,10 @@ describe("checking a copied list against its page", () => {
     [`INGREDIENTS\n\nWHEAT FLOUR, PALM OIL,\nONION POWDER, SALT`, "WHEAT FLOUR, PALM OIL, ONION POWDER, SALT"],
     [`Ingredients: ${list}. Contains: Wheat.`, `${list}. Contains: Wheat`],
   ])("accepts %j", (text, expected) => expect(completeList(text, list)).toBe(expected));
+  it("leaves out headings between the list and the allergens", () => {
+    const text = `Ingredients: ${list}.\n#### Allergens and safety warnings\nAllergen Information: Contains wheat.`;
+    expect(completeList(text, `${list}. Allergens and safety warnings Allergen Information: Contains wheat.`)).toBe(`${list}. Contains wheat`);
+  });
   it.each([
     ["is made up", "Ingredients: Corn, Palm Oil, Salt."],
     ["goes on after it", `Ingredients: ${list}, Barley Malt.`],

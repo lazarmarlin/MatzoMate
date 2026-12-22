@@ -11,6 +11,8 @@ const INSTRUCTIONS = `You find the ingredient list of one packaged food product 
 
 Search for the product, then open the pages that may list its ingredients with web_fetch: shops, the maker's site, food databases. The name you get may be short or vague. If so, first find out what the barcode belongs to. Try other spellings, the maker's name, or the barcode when a search finds nothing useful.
 
+Many shop pages open without their ingredient list. When that happens, try the same product at other shops, and at sites that list the ingredients of many products. Give up only after at least four different searches, or when every page you could open lacks the list.
+
 When done, call report once. Report only pages that you opened and that show the full ingredient list in English. Copy the list exactly as the page has it, from the first ingredient to the last, with any "Contains" statement after it. Don't correct, translate, shorten or complete it.
 
 Set same_product to true only if the brand, the product and the flavor or variety all match. Another package size is fine. If you aren't sure, or if the name fits several products, set it to false. Report at most 4 pages, the best first, and an empty list if there are none.
@@ -46,8 +48,8 @@ const REPORT: Anthropic.Tool = {
 
 const TOOLS: Anthropic.ToolUnion[] = [
   // Called directly, so that the pages come back in the answer and can be checked here.
-  { type: "web_search_20260318", name: "web_search", max_uses: 4, allowed_callers: ["direct"] },
-  { type: "web_fetch_20260318", name: "web_fetch", max_uses: 6, max_content_tokens: 12_000, allowed_callers: ["direct"] },
+  { type: "web_search_20260318", name: "web_search", max_uses: 6, allowed_callers: ["direct"] },
+  { type: "web_fetch_20260318", name: "web_fetch", max_uses: 8, max_content_tokens: 12_000, allowed_callers: ["direct"] },
   REPORT,
 ];
 
@@ -124,7 +126,7 @@ export async function searchWithAI(barcode: string, known: Name | null): Promise
       max_tokens: 16_000,
       system: INSTRUCTIONS,
       tools: TOOLS,
-      output_config: { effort: "low" },
+      output_config: { effort: "medium" },
       cache_control: { type: "ephemeral" },
       messages,
     });

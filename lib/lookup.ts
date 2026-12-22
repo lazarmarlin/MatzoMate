@@ -30,7 +30,7 @@ const KEEP_FOUND = 30 * DAY;
 const KEEP_FOUND_ON_WEB = 180 * DAY; // Finding these again costs a search.
 const KEEP_MISSING = 30 * DAY; // A miss costs up to four searches.
 /** Raise this when the search improves, so that products it missed or got wrong are looked up again. */
-export const SEARCH_VERSION = 7;
+export const SEARCH_VERSION = 8;
 
 export class SourcesUnavailable extends Error {}
 

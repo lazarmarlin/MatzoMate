@@ -117,7 +117,8 @@ export function completeList(page: string, copied: string): string | null {
     const goesOn = /^[\s*_)\]]*(?:[,;(&…]|\.\.|and\b|(?:read|show|see|view) (?:more|all|full)\b)/i.test(after);
     if (!/ingredient/i.test(before + match[0]) || /[,;(&]$/.test(before) || goesOn || CUT_OFF.test(match[0])) continue;
     const allergens = /^[\s*_.)\]]*((?:may )?contains?\b[^.\n]*)/i.exec(after)?.[1];
-    found.push(match[0].replace(/\s+/g, " ").trim() + (allergens ? `. ${allergens.trim()}` : ""));
+    const list = match[0].replace(/^ *#.*$/gm, " ").replace(/\\/g, "").replace(/\ballergens?(?: information| info)? ?:/gi, " ");
+    found.push(list.replace(/\s+/g, " ").trim() + (allergens ? `. ${allergens.trim()}` : ""));
   }
   const longest = found.sort((a, b) => b.length - a.length)[0];
   return longest ?? null;
