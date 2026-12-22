@@ -13,22 +13,23 @@ const MAX_LENGTH = 120;
 
 /**
  * Finds products that fit a name the person typed. They pick the right one themselves. With `deep` and the
- * barcode, the AI searches. A find is saved for others only when its page shows the barcode, because a wrong
+ * barcode, the AI searches. Without a barcode, `deep` is empty. A find is saved for others only when its page shows the barcode, because a wrong
  * name would give everyone the wrong ingredients.
  */
 export async function GET(request: Request) {
   const query = new URL(request.url).searchParams;
   const name = (query.get("q") ?? "").trim();
   if (name.length > MAX_LENGTH || !hasTellingWord(name)) return Response.json({ error: "invalid_name" }, { status: 400 });
-  const barcode = query.has("deep") ? normalizeBarcode(query.get("deep")!) : null;
-  if (query.has("deep") && !barcode) return Response.json({ error: "invalid_barcode" }, { status: 400 });
+  const deep = query.get("deep");
+  const barcode = deep ? normalizeBarcode(deep) : null;
+  if (deep && !barcode) return Response.json({ error: "invalid_barcode" }, { status: 400 });
   try {
     let found;
-    if (barcode) {
+    if (deep !== null) {
       if (!aiSearch) return Response.json({ matches: [], ai: false });
       const results = await aiSearch(barcode, { name, brand: null });
       const sure = results.filter((result) => result.web === "barcode");
-      if (sure.length > 0) {
+      if (barcode && sure.length > 0) {
         await store?.put(barcode, sure, SEARCH_VERSION, true).catch((error) => console.error("Saving product failed", error));
       }
       found = results.map(toMatch);
