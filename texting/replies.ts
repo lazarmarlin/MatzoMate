@@ -29,27 +29,31 @@ export const LOOKING = "Not in the usual places. I'm searching deeper, which can
 export const FAILED = "I couldn't check that just now. Please try again in a few minutes.";
 export const LIMIT = "You've reached today's limit. Please try again tomorrow, and check the package until then.";
 
+export const THANKS = "Great. Text me the next product any time.";
+export const WHICH = "That's all I found. Reply with the brand, product and flavor and I'll search again, or check the label on the package.";
+
+const MAX_LIST = 300;
+const list = ({ ingredients }: Verdict) => (ingredients.length > 0 ? [`Ingredients: ${short(ingredients.map((item) => item.text).join(", "), MAX_LIST)}`] : []);
+
+/** The answer for a barcode that a source has, so there is no doubt about the product. */
 export function product(result: CheckResult): string {
-  const name = result.name ? short([result.brand && !result.name.toLowerCase().includes(result.brand.toLowerCase()) ? result.brand : "", result.name].filter(Boolean).join(" "), 80) : null;
+  const name = result.name ? fullName(result.name, result.brand) : null;
   if (result.status === "unknown") {
     return [`${VERDICT.unknown}: ${name ?? `barcode ${result.barcode}`}`, "I couldn't find its ingredients.",
       name ? "Check the label on the package." : "Text a photo of the front of the package and I'll search by name."].join("\n");
   }
-  return [`${VERDICT[result.status]}: ${name ?? `barcode ${result.barcode}`}`, ...found(result), ...advice(result.status),
-    result.web === "name" ? `Matched by name on ${result.source}, so make sure it's the same product and flavor.`
-      : `Ingredients from ${result.source}. Compare them with the package.`].join("\n");
+  return [`${VERDICT[result.status]}: ${name ?? `barcode ${result.barcode}`}`, ...found(result), ...advice(result.status), ...list(result),
+    `From ${result.source}. Compare with the package.`].join("\n");
 }
 
-export function picked(match: NameMatch): string {
-  return [`${VERDICT[match.verdict.status]}: ${short(match.name, 80)}`, ...found(match.verdict), ...advice(match.verdict.status),
-    `You picked this from ${match.source}. Compare the ingredients with the package.`].join("\n");
-}
+export const fullName = (name: string, brand: string | null) =>
+  short(brand && !name.toLowerCase().includes(brand.toLowerCase()) ? `${brand} ${name}` : name, 80);
 
-export function choices(matches: NameMatch[], { read, more }: { read?: string; more: boolean }): string {
-  return [read ? `I read: ${short(read, 80)}` : "I'm not sure which product this is.",
-    "Which one is it? The flavor has to match. Reply with its number:",
-    ...matches.map((match, index) => `${index + 1}. ${short(match.name, 60)} (${match.source})`),
-    more ? "0. None of these, search deeper" : "If it isn't here, check the label on the package."].join("\n");
+/** The answer for a product that was only matched by name. `mixed` says that other matches have chametz and this one doesn't. */
+export function guess(match: NameMatch, mixed: boolean): string {
+  return [`My best match: ${short(match.name, 80)}`, VERDICT[match.verdict.status], ...found(match.verdict), ...advice(match.verdict.status),
+    ...(mixed ? ["Careful: a similar product does contain chametz."] : []), ...list(match.verdict),
+    `From ${match.source}.`, "Is this the right product and flavor? Reply YES or NO."].join("\n");
 }
 
 export const notFound = (name: string) => `Unknown: ${short(name, 80)}\nI couldn't find its ingredients. Check the label on the package.`;

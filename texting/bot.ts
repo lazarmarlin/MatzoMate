@@ -39,10 +39,13 @@ interface Options {
   today?(): string;
 }
 
-const MAX_CHOICES = 4;
-const KEEP_CHOICES_MS = 3_600_000;
+const KEEP_QUESTION_MS = 3_600_000;
 const MAX_PHOTO = 3.5 * 1024 * 1024;
 const STOP = /^\s*(?:stop|stopall|unsubscribe|cancel|end|quit)\s*[.!]?\s*$/i;
+const YES = /^\s*(?:y|yes|yep|yeah|yup|correct|right|ok|okay|thanks|thank you|thx)\b/i;
+const NO = /^\s*(?:no|n|nope|nah|wrong)\b[\s,.:;!-]*/i;
+/** Words that come with a no but don't name a product. */
+const FILLER = /\b(?:no|not|it|its|it's|it’s|is|isn't|isn’t|that|thats|that's|that’s|this|the|a|one|product|item|flavor|wrong|right|correct|different|sorry|thanks|thank|you|sure|at|all)\b/gi;
 const START = /^\s*(?:start|unstop)\s*[.!]?\s*$/i;
 
 /** The last 10 digits, so that +1 and spaces make no difference. */
@@ -56,9 +59,21 @@ export function photoType(image: Buffer): string | null {
   return null;
 }
 
+const sameName = (a: NameMatch, b: NameMatch) => a.name.trim().toLowerCase() === b.name.trim().toLowerCase();
+
+/** What the last answer asked. */
+interface Question {
+  /** The product that was shown and the ones to try next. Empty when the person was asked for a name. */
+  matches: NameMatch[];
+  seen: string[];
+  /** Set when an AI search for this name could still help. */
+  deeper: string | null;
+  until: number;
+}
+
 /** Answers messages. It finds out what was asked, and Matzo Mate does the lookup. */
 export function createBot({ app, image, readBarcode, send, limits, memory, save, allowed = [], log, today = () => new Date().toLocaleDateString("en-CA") }: Options) {
-  const waiting = new Map<string, { matches: NameMatch[]; name: string | null; more: boolean; until: number }>();
+  const questions = new Map<string, Question>();
   const queues = new Map<string, Promise<void>>();
 
   function newDay() {
@@ -91,16 +106,38 @@ export function createBot({ app, image, readBarcode, send, limits, memory, save,
     const person = sameNumber(message.from);
     const reply = (text: string) => send(message, text);
 
-    function offer(matches: NameMatch[], name: string | null, more: boolean) {
-      const shown = matches.slice(0, MAX_CHOICES);
-      waiting.set(person, { matches: shown, name, more, until: Date.now() + KEEP_CHOICES_MS });
-      return reply(replies.choices(shown, { read: name ?? undefined, more }));
+    /** Says so once a day, not for each message. */
+    function sayLimit() {
+      const used = `limit:${person}`;
+      if (memory.helped.includes(used)) return;
+      memory.helped.push(used);
+      save();
+      return reply(replies.LIMIT);
     }
-    async function searchDeep(name: string) {
-      if (!takeAI()) return reply(replies.notFound(name));
+    /** Answers with the first match right away, which is the best one, and asks afterwards whether it was the right one. */
+    function show(matches: NameMatch[], deeper: string | null, seen: string[] = []) {
+      const [match, ...rest] = matches;
+      questions.set(person, { matches, seen: [...seen, match.url], deeper, until: Date.now() + KEEP_QUESTION_MS });
+      log(`Matched by name: ${match.verdict.status}`);
+      const mixed = match.verdict.status !== "chametz" && rest.some((other) => other.verdict.status === "chametz");
+      return reply(replies.guess(match, mixed));
+    }
+    function askForName(text: string) {
+      questions.set(person, { matches: [], seen: [], deeper: null, until: Date.now() + KEEP_QUESTION_MS });
+      return reply(text);
+    }
+    async function searchDeep(name: string, seen: string[] = []) {
+      const nothing = seen.length > 0 ? replies.WHICH : replies.notFound(name);
+      if (!takeAI()) return askForName(nothing);
       await reply(replies.LOOKING);
       const { matches } = await app.search(name, true);
-      return matches.length > 0 ? offer(matches, name, false) : reply(replies.notFound(name));
+      const fresh = matches.filter(({ url }) => !seen.includes(url));
+      return fresh.length > 0 ? show(fresh, null, seen) : askForName(nothing);
+    }
+    async function searchName(name: string) {
+      const { matches, ai } = await app.search(name);
+      if (matches.length > 0) return show(matches, ai ? name : null);
+      return ai ? searchDeep(name) : askForName(replies.notFound(name));
     }
     async function checkBarcode(barcode: string) {
       let result = await app.check(barcode);
@@ -109,25 +146,35 @@ export function createBot({ app, image, readBarcode, send, limits, memory, save,
         result = await app.check(barcode, true);
       }
       log(`Barcode ${barcode}: ${result.status}`);
-      return result.status === "unknown" && result.matches?.length
-        ? offer(result.matches, null, false) : reply(replies.product(result));
+      if (result.matches?.length) return show(result.matches, null);
+      if (result.status === "unknown" || result.web !== "name") return reply(replies.product(result));
+      const { status, ingredients, source, url } = result;
+      return show([{ name: replies.fullName(result.name ?? `barcode ${barcode}`, result.brand), source: source ?? "the web", url: url ?? "",
+        ingredients: "", verdict: { status, ingredients } }], null);
     }
 
     const typed = barcodeInText(message.text);
-    const choice = /^\s*#?([0-9])[.)]?\s*$/.exec(message.text)?.[1];
-    if (message.images.length === 0 && choice !== undefined) {
-      const list = waiting.get(person);
-      if (list && list.until > Date.now()) {
-        const match = list.matches[Number(choice) - 1];
-        if (match) {
-          log(`Picked: ${match.verdict.status}`);
-          return reply(replies.picked(match)); // The list stays, in case the wrong number was typed.
-        }
-        if (choice === "0" && list.more && list.name) {
-          waiting.delete(person);
-          return searchDeep(list.name);
-        }
-        return reply(replies.choices(list.matches, { read: list.name ?? undefined, more: list.more }));
+    const question = questions.get(person);
+    if (question && question.until > Date.now() && message.images.length === 0 && typed === null) {
+      const { matches, seen, deeper } = question;
+      if (YES.test(message.text)) {
+        questions.delete(person);
+        return matches.length > 0 ? reply(replies.THANKS) : undefined;
+      }
+      const no = NO.test(message.text) || /^\s*(?:it'?s |that'?s )?not (?:it|that|this|right|the right)\b/i.test(message.text);
+      // "No, the grill one" says what to search for. So does any answer after we asked for the name.
+      const name = message.text.replace(NO, "").trim();
+      if ((no || matches.length === 0) && /\p{L}{3}/u.test(name.replace(FILLER, ""))) {
+        if (!take(person)) return sayLimit();
+        questions.delete(person);
+        return searchName(name);
+      }
+      if (no) {
+        // Other shops can sell the same wrong product.
+        const others = matches.filter((match) => !sameName(match, matches[0]));
+        if (others.length > 0) return show(others, deeper, seen);
+        questions.delete(person);
+        return deeper ? searchDeep(deeper, seen) : askForName(replies.WHICH);
       }
     }
 
@@ -139,15 +186,8 @@ export function createBot({ app, image, readBarcode, send, limits, memory, save,
       return reply(typed ? replies.INCOMPLETE : replies.HELP);
     }
 
-    if (!take(person)) {
-      // Say so once, not for each message.
-      const used = `limit:${person}`;
-      if (memory.helped.includes(used)) return;
-      memory.helped.push(used);
-      save();
-      return reply(replies.LIMIT);
-    }
-    waiting.delete(person);
+    if (!take(person)) return sayLimit();
+    questions.delete(person);
     if (typed && typed !== "incomplete") return checkBarcode(typed);
 
     const photos: { data: Buffer; type: string }[] = [];
@@ -164,9 +204,7 @@ export function createBot({ app, image, readBarcode, send, limits, memory, save,
     const name = photos.length > 0 ? await app.front(photos[0].data, photos[0].type) : null;
     log(`Photo without a barcode: ${name ? "read a name" : "couldn't read it"}`);
     if (!name) return reply(replies.BAD_PHOTO);
-    const { matches, ai } = await app.search(name);
-    if (matches.length > 0) return offer(matches, name, ai);
-    return ai ? searchDeep(name) : reply(replies.notFound(name));
+    return searchName(name);
   }
 
   async function handle(message: Message): Promise<void> {

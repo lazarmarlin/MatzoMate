@@ -107,7 +107,7 @@ describe("answers", () => {
     const { app, sent, text, photo } = setup({}, { barcode: BARCODE });
     await text("008361003579");
     await photo();
-    expect(sent[0]).toBe("Contains chametz: Vitamalt Power Malt\nChametz: barley malt\nIngredients from USDA. Compare them with the package.");
+    expect(sent[0]).toBe("Contains chametz: Vitamalt Power Malt\nChametz: barley malt\nIngredients: barley malt\nFrom USDA. Compare with the package.");
     expect(sent[1]).toBe(sent[0]);
     expect(app.front).not.toHaveBeenCalled();
   });
@@ -119,15 +119,32 @@ describe("answers", () => {
     expect(check.mock.calls.map(([, deep]) => Boolean(deep))).toEqual([false, true, false]);
     expect(sent.map((reply) => reply.split(":")[0].split(".")[0])).toEqual(["Not in the usual places", "Contains chametz", "Unknown"]);
   });
-  it("lets the person pick from the products that fit a front photo, without giving a verdict first", async () => {
-    const { app, sent, text, photo } = setup();
+  it("answers a front photo with the best match, then tries the next one after a no", async () => {
+    const front = async () => "Osem Bissli Grill";
+    const search = vi.fn<App["search"]>(async (_, deep) => ({
+      matches: deep ? [match("Osem Bissli Grill", "none_found"), match("Osem Bissli Onion", "chametz")]
+        : [match("Osem Bissli Grill", "none_found"), match("OSEM Bissli grill", "none_found"), match("Osem Bissli Pizza", "chametz")], ai: true }));
+    const { sent, text, photo } = setup({ front, search });
     await photo();
-    expect(sent[0]).toContain("1. Osem Bissli Pizza (shop.com)\n2. Osem Bissli Grill (shop.com)\n0. None of these");
-    expect(sent[0]).not.toMatch(/chametz/i);
-    await text("2");
-    expect(sent[1]).toMatch(/^No chametz found: Osem Bissli Grill\nThis doesn't make it kosher for Passover/);
-    await text("0");
-    expect(app.search).toHaveBeenLastCalledWith("Osem Bissli", true);
+    expect(sent[0]).toMatch(/^My best match: Osem Bissli Grill\nNo chametz found\nThis doesn't make it kosher for Passover[^]*Careful: a similar product does contain chametz[^]*Reply YES or NO\.$/);
+    await text("No");
+    expect(sent[1]).toMatch(/^My best match: Osem Bissli Pizza\nContains chametz/);
+    await text("no, that's the wrong one");
+    expect(sent[2]).toContain("searching deeper");
+    expect(sent[3]).toContain("Osem Bissli Onion"); // Not the Grill one again.
+    await text("no");
+    expect(sent[4]).toContain("Reply with the brand");
+    await text("Osem Bissli Taco");
+    expect(search).toHaveBeenLastCalledWith("Osem Bissli Taco");
+    await text("yes!");
+    expect(sent.at(-1)).toContain("Great.");
+  });
+  it("searches for what the person says it is, and asks about barcodes matched by name", async () => {
+    const { app, sent, text } = setup({ check: async () => ({ ...chametz, web: "name" }) });
+    await text("008361003579");
+    expect(sent[0]).toMatch(/^My best match: Vitamalt Power Malt\nContains chametz\nChametz: barley malt/);
+    await text("No, it's Goya Malta");
+    expect(app.search).toHaveBeenLastCalledWith("it's Goya Malta");
   });
   it("says so when a photo can't be read", async () => {
     const { app, sent, photo } = setup({ front: async () => null });

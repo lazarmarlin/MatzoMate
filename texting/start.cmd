@@ -51,18 +51,35 @@ echo   1  Check the phone and the app. Sends nothing.
 echo   2  Practice: show replies here. Sends nothing.
 echo   3  Answer real texts.
 echo   4  Change the settings.
-echo   5  Quit
-choice /c 12345 /n /m "Type a number: "
+echo   5  Update this program.
+echo   6  Quit
+choice /c 123456 /n /m "Type a number: "
 rem Kept at once, because other commands change errorlevel.
 set PICK=%errorlevel%
 if "%PICK%"=="1" set MODE=--check
 if "%PICK%"=="2" set MODE=--dry-run
 if "%PICK%"=="3" goto real
 if "%PICK%"=="4" goto settings
-if "%PICK%"=="5" exit /b
+if "%PICK%"=="5" goto update
+if "%PICK%"=="6" exit /b
 if "%PICK%"=="1" goto start
 if "%PICK%"=="2" goto start
 goto end
+
+rem Windows reads the brackets as one piece, so replacing this file while it runs is safe.
+:update
+(
+  curl -L --fail -o "%TEMP%\matzo-mate.zip" https://github.com/lazarmarlin/MatzoMate/archive/refs/heads/claude/project-thread-499x23.zip
+  if not errorlevel 1 tar -xf "%TEMP%\matzo-mate.zip" --strip-components=1
+  if not errorlevel 1 call npm install --no-fund --no-audit
+  if not errorlevel 1 (
+    start "" cmd /c texting\start.cmd
+    exit
+  )
+  echo The update didn't work. Check the internet connection and try again.
+  pause
+  exit
+)
 
 :settings
 start "" /wait notepad texting\.env

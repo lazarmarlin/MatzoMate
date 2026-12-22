@@ -18,7 +18,7 @@ It needs Android 11 or later and a SIM that can text.
 1. Download the code as a [ZIP file](https://github.com/lazarmarlin/MatzoMate/archive/refs/heads/claude/project-thread-499x23.zip), right-click it and choose **Extract all**.
 2. In the extracted folder, open `texting` and double-click `start.cmd`. If Windows warns about it, choose **More info**, then **Run anyway**.
 3. The first time, it installs Node and adb, and asks you to open it again. Then Notepad opens the settings: paste the Vercel secret after `BYPASS_SECRET=` and save.
-4. Choose what to do from the menu. Start with 1, then 2.
+4. Choose what to do from the menu. Start with 1, then 2. Choose 5 to get a newer version later; your settings stay.
 
 If the check says that there is no device, unlock the phone, accept the USB debugging question and try again. Some phones also need their maker's [USB driver](https://developer.android.com/studio/run/oem-usb).
 
@@ -40,6 +40,7 @@ The computer has to stay awake and the program has to keep running. After a brea
 
 ## Good to know
 
+- When a product was only matched by name, it answers with the best match first and then asks if that was right. After a NO it tries the next match, then a deeper search. You can also reply with the right name, such as "No, the grill flavor of Osem Bissli".
 - Anyone who has the number can use it. `texting/.env` has daily limits, and a list of allowed numbers if you want one.
 - A photo without a readable barcode goes to Claude (Anthropic's AI), which reads the product's name. The app doesn't keep it.
 - It ignores group messages and short numbers. People can text STOP and START.

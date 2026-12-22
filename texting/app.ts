@@ -9,6 +9,13 @@ export interface App {
 }
 
 export class SignInNeeded extends Error {}
+class AppError extends Error {
+  readonly status: number;
+  constructor(status: number, message: string) {
+    super(message);
+    this.status = status;
+  }
+}
 
 const TIMEOUT_MS = 310_000; // An AI search may take five minutes.
 
@@ -23,13 +30,18 @@ export function connect(address: string, bypass?: string): App {
     if (response.status === 401 || (response.status >= 300 && response.status < 400)) {
       throw new SignInNeeded("Matzo Mate asked to sign in. Check BYPASS_SECRET in texting/.env.");
     }
-    if (!response.ok) throw new Error(`Matzo Mate answered ${response.status} to ${path.split("?")[0]}`);
+    if (!response.ok) throw new AppError(response.status, `Matzo Mate answered ${response.status} to ${path.split("?")[0]}`);
     return (await response.json()) as T;
   }
   return {
     check: (barcode, deep) => call(`/api/check/${barcode}${deep ? "?deep" : ""}`),
     front: async (image, type) =>
       (await call<{ name: string | null }>("/api/front", { method: "POST", body: new Uint8Array(image), headers: { "content-type": type } })).name,
-    search: (name, deep) => call(`/api/name?q=${encodeURIComponent(name)}${deep ? "&deep=" : ""}`),
+    search: (name, deep) =>
+      call<{ matches: NameMatch[]; ai: boolean }>(`/api/name?q=${encodeURIComponent(name.slice(0, 120))}${deep ? "&deep=" : ""}`).catch((error) => {
+        // The app turns down names that say nothing, such as "snack".
+        if (error instanceof AppError && error.status === 400) return { matches: [], ai: false };
+        throw error;
+      }),
   };
 }
