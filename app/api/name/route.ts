@@ -12,7 +12,7 @@ export const maxDuration = 300; // The AI search reads several pages.
 const MAX_LENGTH = 120;
 
 /**
- * Finds products that fit a name the person typed. They pick the right one themselves. With `deep` and the
+ * Finds products that fit a name the person typed. The best comes first, and they say if it is the right one. With `deep` and the
  * barcode, the AI searches. Without a barcode, `deep` is empty. A find is saved for others only when its page shows the barcode, because a wrong
  * name would give everyone the wrong ingredients.
  */
@@ -32,7 +32,8 @@ export async function GET(request: Request) {
       if (barcode && sure.length > 0) {
         await store?.put(barcode, sure, SEARCH_VERSION, true).catch((error) => console.error("Saving product failed", error));
       }
-      found = results.map(toMatch);
+      // The app shows the first one, so those that surely fit go before the others.
+      found = [...results.filter((result) => result.web !== "maybe"), ...results.filter((result) => result.web === "maybe")].map(toMatch);
     } else {
       if (!nameSearch) return Response.json({ error: "search_unavailable" }, { status: 503 });
       found = await nameSearch(name);

@@ -14,7 +14,7 @@ export interface CheckResult extends Verdict {
   web: "barcode" | "name" | null;
   /** True when the databases had no ingredients, so the web was searched. */
   searched?: boolean;
-  /** Close products from the web search, for the person to pick from. */
+  /** Products matched by name, the best first. The app shows the first and asks if it is the right one. */
   matches?: NameMatch[];
   /** The AI search: "next" when it could still find this product, "done" when it ran, also if it found this, "failed" when it couldn't. */
   ai?: "next" | "done" | "failed";
@@ -50,7 +50,12 @@ export function combine(barcode: string, results: SourceResult[], rules: Rule[])
     .map((result) => ({ result, verdict: verdictOf(result, rules) }))
     .sort((a, b) => rank[a.verdict.status] - rank[b.verdict.status]);
   const best = judged[0];
-  const maybe = best && best.verdict.status !== "unknown" ? [] : results.filter((result) => result.web === "maybe");
+  const decided = best !== undefined && best.verdict.status !== "unknown";
+  // A name can fit another product too, so the person confirms it. A barcode needs no confirmation.
+  const matches = decided && best.result.web !== "name" ? [] : [
+    ...judged.filter(({ result, verdict }) => result.web === "name" && verdict.status !== "unknown").map(({ result }) => result),
+    ...results.filter((result) => result.web === "maybe").sort((a, b) => Number(b.ai ?? false) - Number(a.ai ?? false)),
+  ];
   return {
     barcode,
     name: best?.result.name ?? judged.find(({ result }) => result.name)?.result.name ?? null,
@@ -58,7 +63,7 @@ export function combine(barcode: string, results: SourceResult[], rules: Rule[])
     source: best?.result.source ?? null,
     url: best?.result.url || null,
     web: best?.result.web === "maybe" ? null : best?.result.web ?? null,
-    ...(maybe.length > 0 && { matches: maybe.map((result) => ({ ...toMatch(result), verdict: judge(result.ingredients, rules) })) }),
+    ...(matches.length > 0 && { matches: matches.map((result) => ({ ...toMatch(result), verdict: judge(result.ingredients, rules) })) }),
     ...(best?.result.ai && { ai: "done" as const }),
     ...(best?.verdict ?? { status: "unknown", ingredients: [] }),
   };
