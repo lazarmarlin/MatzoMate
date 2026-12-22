@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { findIngredients, hasBarcode, isCatalog, productTitle, urlHasBarcode } from "../lib/page";
-import { searchName, titleMatches } from "../lib/product-name";
+import { sameProduct, searchName } from "../lib/product-name";
 import { parseList } from "../lib/list";
 import { lookup, SEARCH_VERSION, SourcesUnavailable } from "../lib/lookup";
 import type { Saved, Store } from "../lib/store";
@@ -21,6 +21,10 @@ describe("matching the barcode", () => {
     expect(urlHasBarcode("https://www.ralphs.com/p/bissli/0007754482700", code)).toBe(false);
     expect(urlHasBarcode("https://example.com/p/bissli/0007754482600", code)).toBe(false);
   });
+  it("reads base64 barcodes in addresses", () => {
+    expect(urlHasBarcode("https://spoonfulapp.com/products/bissli/MDAwNzc1NDQ4MjYwMDc=", code)).toBe(true);
+    expect(urlHasBarcode("https://spoonfulapp.com/products/bissli/MDAwNzc1NDQ4MjcwMA==", code)).toBe(false);
+  });
   it("spots catalogs", () => {
     expect(isCatalog("UPC: 077544826007")).toBe(false);
     expect(isCatalog(["077544826007", "077544827004", "077544828001", "077544825000"].map((c) => `UPC ${c}`).join("\n"))).toBe(true);
@@ -37,6 +41,8 @@ describe("finding the ingredient list", () => {
     ["Ingredients\nIngredients: Sugar, Salt.\nContains: Milk\nMore", "Sugar, Salt. Contains: Milk"],
     ["Ingredients: Sugar, Salt\n\nHi\n\nIngredients\nSugar, Salt", "Sugar, Salt"],
     ["Ingredients\nNutrition Information\nReviews\nWarning\nWheat Flour, Butter, Sugar, Salt\nHi", "Wheat Flour, Butter, Sugar, Salt"],
+    ["Made in the USA. Ingredients Nutrition Information Reviews Warning Corn Syrup, Sugar, Salt, Water. Nutrition Facts Servings", "Corn Syrup, Sugar, Salt, Water."],
+    ["| Fat | 0 g |\n| Ingredients |  |\n---|\n| Corn syrup | Sugar |\n| Salt |  |\n| Food properties |  |", "Corn syrup, Sugar, Salt."],
   ])("reads %j", (page, expected) => expect(findIngredients(page)).toBe(expected));
 
   it.each([
@@ -67,11 +73,16 @@ describe("searching the web", () => {
     ({ url: "https://www.shop.com/a", title: "Bissli | Shop", raw_content: `UPC: ${barcode}\n\n${ingredients}` });
 
   it("ignores pages about another barcode", async () => {
-    answer(null, [page("999999999993", "Ingredients: sugar, salt")]);
-    expect(await searchWeb(code, null)).toEqual([]);
+    answer("Bissli", [page("999999999993", "Ingredients: sugar, salt")], []);
+    expect(await searchWeb(code, null)).toMatchObject([{ name: "Bissli", ingredients: null }]);
   });
-  it("searches again by name when the first page has no list", async () => {
-    const fetch = answer(null, [page("077544826007", "Tasty.")], [page("077544826007", "Ingredients: wheat, salt")]);
+  it("doesn't search for a bare number", async () => {
+    const fetch = answer(null);
+    expect(await searchWeb(code, null)).toEqual([]);
+    expect(fetch).toHaveBeenCalledTimes(1);
+  });
+  it("searches ingredient sites when the first search has no list", async () => {
+    const fetch = answer("Bissli", [page("077544826007", "Tasty.")], [page("077544826007", "Ingredients: wheat, salt")]);
     expect(await searchWeb(code, null)).toMatchObject([{ source: "shop.com", name: "Bissli", ingredients: "wheat, salt" }]);
     expect(fetch).toHaveBeenCalledTimes(3);
   });
@@ -81,7 +92,7 @@ describe("searching the web", () => {
     const a = shop("a.com", "Vita Malt Ginger – A", "Water, sugar, barley malt, hops, natural ginger flavor.");
     const b = shop("b.com", "Vitamalt Non-Alcoholic Malt Beverage, Ginger", "Water, Sugar, Barley malt, Hops, Ginger flavour");
     const classic = shop("c.com", "Vita Malt Classic", "Water, sugar, barley malt, hops");
-    answer("Vita Malt", [a]);
+    answer("Vita Malt", [a], []);
     expect(await searchWeb(code, null)).toMatchObject([{ ingredients: null, name: "Vita Malt" }, { source: "a.com", web: "maybe" }]);
     answer("Vita Malt Ginger", [a, classic]);
     expect((await searchWeb(code, null)).map((result) => result.source)).toEqual(["a.com"]);
@@ -104,7 +115,7 @@ describe("searching the web", () => {
       { url: "https://www.wegmans.com/b", title: "Granola Factory Kiffles, Walnut | Wegmans", raw_content: "Ingredients: wheat, walnuts" },
       { url: "https://wegmans.example/c", title: "Wegmans Apricot Kiffles Recipe", raw_content: "Ingredients: wheat, jam" },
     ];
-    const fetch = vi.spyOn(globalThis, "fetch").mockResolvedValueOnce(new Response(JSON.stringify({ results: pages })));
+    const fetch = vi.spyOn(globalThis, "fetch").mockImplementation(async () => new Response(JSON.stringify({ results: pages })));
     let saved: Saved | null = null;
     const store: Store = { get: async () => saved, put: async (_, results, version) => { saved = { results, version, savedAt: new Date() }; } };
     const named = async () => ({ source: "Open Food Facts", url: "https://off.example", name: "Apricot Kiffles", brand: "Wegmans", ingredients: null });
@@ -112,9 +123,19 @@ describe("searching the web", () => {
     const expected = { status: "unknown", name: "Apricot Kiffles", searched: true, matches: [{ url: "https://www.wegmans.com/a", verdict: { status: "chametz" } }] };
     expect(await lookup(code, options)).toMatchObject(expected);
     expect(await lookup(code, options)).toMatchObject({ ...expected, saved: true });
-    expect(fetch).toHaveBeenCalledTimes(1);
+    expect(fetch).toHaveBeenCalledTimes(2); // Two searches for the first person, none for the next.
   });
-  it("tells flavors apart", () => {
+  it("accepts a short name with its brand from one site", async () => {
+    const shop = { url: "https://a.example/a", title: "Paskesz Marshmallows, 8 oz | A", raw_content: "Ingredients: corn syrup, sugar" };
+    vi.spyOn(globalThis, "fetch").mockResolvedValueOnce(new Response(JSON.stringify({ results: [shop] })));
+    expect(await searchWeb(code, { name: "PASKESZ MARSHMALLOWS", brand: "Paskesz" })).toMatchObject([{ web: "name", ingredients: "corn syrup, sugar" }]);
+  });
+  it("tells flavors and brands apart", () => {
+    const titleMatches = (title: string, name: string, brand: string | null = null, text = "wheat") =>
+      sameProduct({ name, brand }, title, "https://shop.example/a", text);
+    expect(titleMatches("Kosher Dill Pickles", "Liebers Kosher Dill Pickles", "Liebers")).toBe(false);
+    expect(titleMatches("Lieber's Kosher Dill Pickles", "Liebers Kosher Dill Pickles", "Liebers")).toBe(true);
+    expect(titleMatches("Osem Bissli Wheat Snacks", "Osem Bissli Smokey Wheat Snacks", "Osem")).toBe(false);
     const name = "Osem Bissli Smokey Flavored Wheat Snacks";
     expect(titleMatches("Osem Smokey Bissli", name)).toBe(true);
     expect(titleMatches("Osem Bissli Onion Flavored Wheat Snacks", name)).toBe(false);
@@ -138,7 +159,7 @@ describe("searching the web", () => {
     expect(web).not.toHaveBeenCalled();
     expect(await lookup(code, { rules, store: null, web, sources: [async () => ({ ...found, ingredients: null })] }))
       .toMatchObject({ status: "chametz", source: "shop.com", web: "barcode" });
-    expect(web).toHaveBeenCalledWith(code, "Bissli");
+    expect(web).toHaveBeenCalledWith(code, { name: "Bissli", brand: null });
   });
   it("saves what the web search found, so that the next person doesn't search again", async () => {
     let saved: Saved | null = null;

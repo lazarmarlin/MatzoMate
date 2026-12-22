@@ -7,33 +7,12 @@ import { search, webSearch } from "@/lib/web";
 
 export const maxDuration = 60;
 
-/** What Tavily reads from addresses that hold the barcode. */
-async function extract(urls: string[]) {
-  const response = await fetch("https://api.tavily.com/extract", {
-    method: "POST",
-    headers: { "Content-Type": "application/json", Authorization: `Bearer ${process.env.TAVILY_API_KEY}` },
-    body: JSON.stringify({ urls, format: "text" }), signal: AbortSignal.timeout(40_000), next: { revalidate: 604_800 },
-  });
-  const body = (await response.json()) as { results?: { url: string; raw_content: string }[]; failed_results?: { url: string }[] };
-  return [...(body.results ?? []).map((r) => `${r.url} ${r.raw_content.length} LIST ${findIngredients(r.raw_content)?.slice(0, 80)} | ${near(r.raw_content, 250)}`),
-    ...(body.failed_results ?? []).map((r) => `FAILED ${r.url}`), response.status].join("\n");
-}
 const near = (text: string, size: number) => [...text.matchAll(/ingredients?/gi)].slice(0, 3)
   .map((m) => JSON.stringify(text.slice(Math.max(0, m.index - 30), m.index + size))).join(" ~ ");
 
 export async function GET(request: Request) {
   const params = new URL(request.url).searchParams;
-  const urls = params.getAll("u");
-  if (urls.length > 0) return new Response(await extract(urls));
-  const exact = params.get("exact"); // Barcodes: which pages show each one?
-  if (exact) {
-    const blocks = await Promise.all(exact.split(",").map(async (code) => {
-      const pages = await search(`"${code}"`, { exact_match: true }).catch(() => []);
-      return `## ${code}\n${pages.map((page) => `${findIngredients(page.raw_content ?? "") ? "LIST" : "-"} ${page.url.slice(0, 110)} | ${page.title.slice(0, 60)}`).join("\n")}`;
-    }));
-    return new Response(blocks.join("\n"));
-  }
-  const query = params.get("near");
+  const query = params.get("near"); // Pages that mention ingredients but gave no list.
   if (query) {
     const pages = await search(query);
     return new Response(pages.filter((page) => !findIngredients(page.raw_content ?? "") && /ingredients?/i.test(page.raw_content ?? ""))

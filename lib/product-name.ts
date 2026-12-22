@@ -3,6 +3,7 @@ const GENERIC = new Set(
   `the and for with from pack packs count size bag box can cans bottle jar case each per oz ounce ounces fl gram grams kg
   lb lbs pound ml liter litre kosher food foods grocery product products brand snack snacks drink drinks beverage beverages
   non alcoholic alcohol free flavor flavored flavour flavoured natural new shop store buy online delivery ingredients price
+  save order pickup near same day instacart walmart
   biere sans alcool avec boisson aux des les goût gout saveur`.split(/\s+/),
 );
 
@@ -17,16 +18,37 @@ function lacks(from: Set<string>, other: Set<string>): string[] {
   return [...from].filter((word) => !other.has(word) && !(word.length >= 4 && joined.includes(word)));
 }
 
+export interface Name {
+  name: string;
+  brand: string | null;
+}
+
 /**
- * True when a page title describes the same product as the name. The title may lack up to a third of the
- * name's telling words, but may not add any, because an added word is often another flavor: "Osem Smokey
- * Bissli" fits "Osem Bissli Smokey Wheat Snacks", but "Osem Bissli Onion Wheat Snacks" does not.
+ * True when a page describes the same product as the name. Its title may not add a word, because that is
+ * often another flavor: "Osem Bissli Onion" isn't "Osem Bissli Smokey". The title may lack up to a third
+ * of the words if the page has them elsewhere. The brand has to be in the title or the address, because
+ * another brand's pickles have other ingredients.
  */
-export function titleMatches(title: string, name: string): boolean {
-  const inTitle = words(title);
-  const inName = words(name);
+export function sameProduct({ name, brand }: Name, title: string, address: string, text: string): boolean {
+  const [inTitle, inName] = [words(title), words(name)];
   if (inName.size < 2) return false;
-  return lacks(inName, inTitle).length <= inName.size / 3 && lacks(inTitle, inName).length === 0;
+  if (brand && !hasBrand(brand, `${title} ${spaced(address)}`)) return false;
+  const missing = lacks(inName, inTitle);
+  return missing.length <= inName.size / 3 && lacks(inTitle, inName).length === 0
+    && lacks(new Set(missing), words(`${spaced(address)} ${text}`)).length === 0;
+}
+
+const spaced = (address: string) => address.replace(/[^a-z\d]+/gi, " ");
+
+function hasBrand(brand: string, text: string): boolean {
+  const ofBrand = words(brand);
+  return ofBrand.size === 0 || lacks(ofBrand, words(text)).length < ofBrand.size;
+}
+
+/** True when the title has the words of the name and no others. */
+export function isExact(title: string, name: string): boolean {
+  const [inTitle, inName] = [words(title), words(name)];
+  return inName.size >= 2 && lacks(inName, inTitle).length === 0 && lacks(inTitle, inName).length === 0;
 }
 
 export const hasTellingWord = (name: string) => words(name).size > 0;
@@ -66,7 +88,7 @@ export function similarLists(a: string, b: string): boolean {
 }
 
 /** Asks UPCitemdb which product a barcode belongs to. It has names for many products, but no ingredients. */
-export async function nameFromBarcode(barcode: string): Promise<string | null> {
+export async function nameFromBarcode(barcode: string): Promise<Name | null> {
   const code = barcode.length === 13 && barcode.startsWith("0") ? barcode.slice(1) : barcode;
   const response = await fetch(`https://api.upcitemdb.com/prod/trial/lookup?upc=${code}`, {
     signal: AbortSignal.timeout(6000),
@@ -77,6 +99,6 @@ export async function nameFromBarcode(barcode: string): Promise<string | null> {
   const { items = [] } = (await response.json()) as { items?: { title?: string; brand?: string }[] };
   const item = items[0];
   if (!item?.title) return null;
-  const { title, brand } = item;
-  return searchName(title, brand ?? null);
+  const name = searchName(item.title, item.brand ?? null);
+  return name ? { name, brand: item.brand ?? null } : null;
 }

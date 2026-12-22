@@ -1,11 +1,18 @@
 import { findIngredients, hasBarcode, isCatalog, isRecipe, productTitle, urlHasBarcode } from "./page";
-import { extraWords, isSpecific, isTelling, nameFromBarcode, similarLists, titleMatches } from "./product-name";
+import { extraWords, isExact, isSpecific, isTelling, nameFromBarcode, sameProduct, similarLists, type Name } from "./product-name";
 import type { SourceResult } from "./sources";
 import type { Verdict } from "./verdict";
 
 const TIMEOUT_MS = 15_000;
 const MAX_PAGES = 4;
 const MAX_MATCHES = 6;
+
+/** Sites that list the ingredients of many products, for a second search when the first finds nothing. */
+const INGREDIENT_SITES = `spoonfulapp.com nutritionvalue.org ewg.org cooklist.com upcfoodsearch.com allergeninside.com
+  instacart.com shoprite.com wegmans.com walmart.com target.com giantfoodstores.com stopandshop.com hannaford.com publix.com
+  heb.com kroger.com foodservicedirect.com foodisgood.com gourmetgarage.com thekmp.com fairwaymarket.com foodtown.com
+  albertsons.com safeway.com meijer.com hy-vee.com vitacost.com iherb.com traderjoes.com costco.com samsclub.com
+  aldi.us worldmarket.com sayweee.com ocado.com tesco.com kosher.com`.split(/\s+/);
 
 export interface Page {
   url: string;
@@ -14,17 +21,16 @@ export interface Page {
   raw_content?: string | null;
 }
 
-export async function search(query: string, options: { exact_match?: boolean } = {}): Promise<Page[]> {
+export async function search(query: string, options: { include_domains?: string[] } = {}): Promise<Page[]> {
   // Each search costs one Tavily credit.
   const response = await fetch("https://api.tavily.com/search", {
     method: "POST",
     headers: { "Content-Type": "application/json", Authorization: `Bearer ${process.env.TAVILY_API_KEY}` },
     body: JSON.stringify({
       query,
-      ...options,
       max_results: 20,
       include_raw_content: "text",
-      exclude_domains: ["openfoodfacts.org"], // Already asked directly.
+      ...(options.include_domains ? options : { exclude_domains: ["openfoodfacts.org"] }), // Already asked directly.
     }),
     signal: AbortSignal.timeout(TIMEOUT_MS),
     next: { revalidate: 7 * 86_400 }, // The same search again is free.
@@ -49,12 +55,14 @@ function read(page: Page, match: "barcode" | "name" | "maybe"): SourceResult[] {
   return [{ source, url: page.url, name: productTitle(page.title), brand: null, ingredients, web: match }];
 }
 
-/** Without the barcode, a page counts if the name is specific or if a second site has a similar list. */
-function agreeing(pages: Page[], name: string): SourceResult[] {
-  const results = pages.filter((page) => titleMatches(productTitle(page.title) ?? "", name)).flatMap((page) => read(page, "name"));
-  if (isSpecific(name)) return results;
-  return results.filter((result) =>
-    results.some((other) => other.source !== result.source && similarLists(result.ingredients!, other.ingredients!)));
+/** Without the barcode, a page counts if its name is the same or specific, or if a second site has a similar list. */
+function agreeing(pages: Page[], known: Name): SourceResult[] {
+  const results = pages
+    .filter((page) => sameProduct(known, productTitle(page.title) ?? "", page.url, page.raw_content ?? ""))
+    .flatMap((page) => read(page, "name"));
+  if (isSpecific(known.name)) return results;
+  return results.filter((result) => (known.brand && isExact(result.name ?? "", known.name))
+    || results.some((other) => other.source !== result.source && similarLists(result.ingredients!, other.ingredients!)));
 }
 
 /** Pages whose title has every word of the name, closest first. They may be another brand or flavor. */
@@ -73,38 +81,34 @@ function close(pages: Page[], name: string): SourceResult[] {
  * Finds ingredients on the web. A page that shows the barcode is enough on its own.
  * Many shops don't show it, so otherwise pages are matched by product name, and the result says so.
  */
-export async function searchWeb(barcode: string, knownName: string | null): Promise<SourceResult[]> {
+export async function searchWeb(barcode: string, listed: Name | null): Promise<SourceResult[]> {
   const code = barcode.length === 13 && barcode.startsWith("0") ? barcode.slice(1) : barcode;
-  let name = knownName;
+  let known = listed;
   // A name such as "Malt Beverage" fits too many products, so ask for a better one.
-  if (!name || !isTelling(name)) {
-    name = (await nameFromBarcode(barcode).catch((error) => {
+  if (!known || !isTelling(known.name)) {
+    const better = await nameFromBarcode(barcode).catch((error) => {
       console.error("Name lookup failed", error);
+      if (!known) throw error; // Without a name nothing can be found, so this isn't a real "not found".
       return null;
-    })) ?? name;
+    });
+    known = better ?? known;
   }
+  if (!known) return []; // Searching the web for a bare number finds only unrelated pages.
 
-  const pages = await search(name ? `${name} ingredients ${code}` : `UPC ${code} ingredients`);
-  const confirmed = (from: Page[]) =>
-    from.filter((page) => showsBarcode(page, barcode)).flatMap((page) => read(page, "barcode")).slice(0, MAX_PAGES);
-  const exact = confirmed(pages);
-  if (exact.length > 0) return exact;
-
-  if (!name) {
-    // The barcode led to a page that names the product but has no ingredients, so search for the name.
-    const named = pages.find((page) => showsBarcode(page, barcode) && !isCatalog(page.raw_content ?? ""));
-    name = named ? productTitle(named.title) : null;
-    if (!name) return [];
-    const more = await search(`${name} ingredients`);
-    const second = confirmed(more);
-    if (second.length > 0) return second;
-    pages.push(...more);
+  const pages: Page[] = [];
+  const searches = [
+    () => search(`${known.name} ingredients ${code}`),
+    () => search(`${known.name} ingredients`, { include_domains: INGREDIENT_SITES }),
+  ];
+  for (const run of searches) {
+    pages.push(...(await run()));
+    const exact = pages.filter((page) => showsBarcode(page, barcode)).flatMap((page) => read(page, "barcode"));
+    const found = exact.length > 0 ? exact : agreeing(pages, known);
+    if (found.length > 0) return found.slice(0, MAX_PAGES).map((result) => ({ ...result, name: known.name }));
   }
-  const byName = agreeing(pages, name);
-  if (byName.length > 0) return byName.slice(0, MAX_PAGES).map((result) => ({ ...result, name }));
   return [
-    ...(knownName ? [] : [{ source: "web search", url: "", name, brand: null, ingredients: null, web: "name" as const }]),
-    ...(isTelling(name) ? close(pages, name) : []), // Not sure enough to decide, so the person picks.
+    ...(listed ? [] : [{ source: "web search", url: "", name: known.name, brand: null, ingredients: null, web: "name" as const }]),
+    ...(isTelling(known.name) ? close(pages, known.name) : []), // Not sure enough to decide, so the person picks.
   ];
 }
 

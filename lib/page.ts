@@ -2,6 +2,14 @@
 const KROGER_STORES =
   /(?:^|\.)(?:kroger|ralphs|harristeeter|qfc|fredmeyer|smithsfoodanddrug|frysfood|kingsoopers|citymarket|dillons|marianos|picknsave|metromarket|food4less|foodsco|bakersplus|gerbes|jaycfoods|pay-less)\.com$/;
 
+function decode64(text: string): string {
+  try {
+    return atob(text);
+  } catch {
+    return "";
+  }
+}
+
 const bareDigits = (barcode: string) => barcode.replace(/^0+/, "");
 
 /** True when the text has this exact barcode, with or without leading zeros, spaces or dashes. */
@@ -18,6 +26,8 @@ export function urlHasBarcode(address: string, barcode: string): boolean {
     return false;
   }
   if (hasBarcode(url.pathname + url.search, barcode)) return true;
+  // Some sites put the barcode in the address as base64.
+  if (url.pathname.split("/").some((part) => /^[\w+-]{8,}(?:=|%3D){0,2}$/i.test(part) && hasBarcode(decode64(decodeURIComponent(part)), barcode))) return true;
   const withoutCheckDigit = barcode.slice(0, -1).padStart(13, "0");
   return barcode.length === 13 && barcode.startsWith("0") && KROGER_STORES.test(url.hostname)
     && url.pathname.split("/").includes(withoutCheckDigit);
@@ -35,8 +45,11 @@ const AFTER_LIST =
 const CUT_OFF = /(?:…|\.\.\.|\b(?:read|show|see|view) (?:more|all|full)\b.*)$/i;
 
 /** The names of other tabs, which some shops print between the word "Ingredients" and the list. */
-const TAB =
-  /^(?:nutrition(?:al)?(?: facts| information| info)?|(?:customer )?reviews?|warnings?|directions|(?:product )?(?:details|description)|overview|allergens?|specifications)$/i;
+const TABS =
+  "(?:nutrition(?:al)?(?: facts| information| info)?|(?:customer )?reviews?|warnings?|directions|(?:product )?(?:details|description)|overview|allergens?|specifications)";
+const TAB = new RegExp(`^${TABS}$`, "i");
+/** The same tabs when the page came as one long line. */
+const TABS_IN_LINE = new RegExp(`(^|[\\n.|!] ?)(ingredients)((?: ${TABS})+) (?=[A-Z])`, "gi");
 
 /** Recipes list ingredients too, but not those of a product. */
 export const isRecipe = (url: string, title: string, list: string): boolean =>
@@ -50,13 +63,17 @@ const isOpen = (text: string) =>
  * cut short, or when the page has several different lists, because a guess could hide chametz.
  */
 export function findIngredients(page: string): string | null {
-  const text = page.replace(/\r/g, "").replace(/[*#>`]+/g, "").replace(/[ \t\u00a0]+/g, " ");
+  const text = page.replace(/\r/g, "").replace(/[*#>`]+/g, "").replace(/[ \t\u00a0]+/g, " ")
+    .replace(TABS_IN_LINE, (_, before: string, heading: string, tabs: string) => `${before}\n${heading}\n${tabs.trim()}\n`)
+    .replace(/(^|\n)\| ?Ingredients ?\|[ |]*\n[-| ]+\n((?:\|.*\|[ ]*(?:\n(?!-)|$))+)/gi, (_, before: string, rows: string) =>
+      `${before}Ingredients: ${rows.split(/[|\n]/).map((cell) => cell.trim()).filter((cell) => /\p{L}/u.test(cell)).join(", ")}.\n\n`);
   const found: string[] = [];
 
   for (const heading of text.matchAll(/(?:^|[\n.|!])[ ]*(?:(?:full|product|list of) )?ingredients?(?: list| statement)?[ ]*(?::|-|\n)\s*/gi)) {
     const lines = text.slice(heading.index + heading[0].length, heading.index + 6000).split("\n").map((line) => line.trim());
     let tabs = 0;
-    while (lines.length > 0 && (!lines[0] || TAB.test(lines[0]))) if (lines.shift()) tabs++;
+    const isTab = (line: string) => TAB.test(line) || new RegExp(`^${TABS}(?: ${TABS})*$`, "i").test(line);
+    while (lines.length > 0 && (!lines[0] || isTab(lines[0]))) if (lines.shift()) tabs++;
     let list = "";
     for (let i = 0; i < lines.length; i++) {
       list = `${list} ${lines[i]}`.replace(/\s+/g, " ").trim();
@@ -85,4 +102,4 @@ export function findIngredients(page: string): string | null {
 
 /** "Osem Bissli, 2.5 oz | Shop Name" becomes "Osem Bissli, 2.5 oz". */
 export const productTitle = (title: string): string | null =>
-  title.split(/\s+[|–—]\s+|\s+-\s+(?=[^-]*$)/)[0].trim().slice(0, 120) || null;
+  /^https?:/.test(title) ? null : title.split(/\s+[|–—]\s+|\s+-\s+(?=[^-]*$)/)[0].trim().slice(0, 120) || null;

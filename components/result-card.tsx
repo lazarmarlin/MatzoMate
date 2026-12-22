@@ -2,9 +2,10 @@
 
 import { useState } from "react";
 import type { CheckResult } from "@/lib/lookup";
-import type { Flag, Status } from "@/lib/verdict";
+import type { Flag } from "@/lib/verdict";
 import type { NameMatch } from "@/lib/web";
 import { LabelForm } from "./label-form";
+import { VERDICT } from "./verdict-text";
 import { MatchList, NameForm } from "./name-form";
 
 export interface Scan {
@@ -15,12 +16,6 @@ export interface Scan {
   /** Set when the person entered the label, or picked the product by name. */
   from?: "label" | "pick";
 }
-
-export const VERDICT: Record<Status, string> = {
-  chametz: "Contains chametz",
-  none_found: "No chametz found",
-  unknown: "Unknown",
-};
 
 const FLAG: Record<Flag, string> = {
   chametz: "Chametz",
@@ -67,7 +62,8 @@ export function ResultCard({ scan, onLabel, onClearLabel, onPick, onClearPick, o
       )}
       {status === "unknown" && (
         <>
-          <p>{result?.url ? `${result.source} has this product, but not its ingredients in English.` : "Neither food database has this product."}</p>
+          <p>{result?.url ? `${result.source} has this product, but not its ingredients in English.`
+            : result?.name ? "Neither food database has this product." : "No source knows this barcode. If you search by the product's name, the app can look for it on the web."}</p>
           {result?.searched && (
             <p>{result.matches ? "The web search found similar products, but none that is surely this one. Is yours here? The brand and flavor have to match."
               : "The web was searched too, but no page had the ingredients of this exact product."}</p>
@@ -100,11 +96,11 @@ export function ResultCard({ scan, onLabel, onClearLabel, onPick, onClearPick, o
       ) : scan.state !== "checking" && (
         <div className="row">
           {scan.state === "unavailable" && <button onClick={onRetry}>Try again</button>}
-          <button className={status === "unknown" ? "" : "quiet"} onClick={() => setEditing("label")}>
+          <button className={status === "unknown" && result?.name ? "" : "quiet"} onClick={() => setEditing("label")}>
             {status === "unknown" || scan.state === "unavailable" ? "Check the label" : "Label says something else"}
           </button>
-          {status === "unknown" && scan.barcode && !scan.from && (
-            <button className="quiet" onClick={() => setEditing("name")}>Search by name</button>
+          {(status === "unknown" || scan.state === "unavailable") && scan.barcode && !scan.from && (
+            <button className={status === "unknown" && !result?.name ? "" : "quiet"} onClick={() => setEditing("name")}>Search by name</button>
           )}
           {scan.from === "pick" && <button className="quiet" onClick={onClearPick}>Wrong product</button>}
           {scan.from === "label" && scan.barcode && <button className="quiet" onClick={onClearLabel}>Remove my label</button>}

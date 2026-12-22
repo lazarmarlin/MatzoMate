@@ -2,6 +2,7 @@
 
 import { useId, useState } from "react";
 import type { NameMatch } from "@/lib/web";
+import { VERDICT } from "./verdict-text";
 
 export function MatchList({ matches, onPick }: { matches: NameMatch[]; onPick: (match: NameMatch) => void }) {
   return (
@@ -10,7 +11,7 @@ export function MatchList({ matches, onPick }: { matches: NameMatch[]; onPick: (
         <li key={match.url}>
           <button type="button" className="quiet" onClick={() => onPick(match)}>
             <span>{match.name}</span>
-            <span className="meta">{match.source}</span>
+            <span className="meta">{match.source} · <span className={`tag ${match.verdict.status}`}>{VERDICT[match.verdict.status]}</span></span>
           </button>
         </li>
       ))}

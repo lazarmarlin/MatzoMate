@@ -7,7 +7,8 @@ import type { CheckResult } from "@/lib/lookup";
 import type { Status, Verdict } from "@/lib/verdict";
 import type { FoundByName, NameMatch } from "@/lib/web";
 import { LabelForm } from "./label-form";
-import { ResultCard, VERDICT, type Scan } from "./result-card";
+import { ResultCard, type Scan } from "./result-card";
+import { VERDICT } from "./verdict-text";
 import { Scanner } from "./scanner";
 
 const SPOKEN: Record<Status, string> = {

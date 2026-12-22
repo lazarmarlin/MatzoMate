@@ -86,6 +86,19 @@ describe("sources", () => {
     reply({ product: { lang: "fr", product_name: "Pain", ingredients_text: "farine de blé" } });
     expect(await openFoodFacts(code)).toMatchObject({ name: "Pain", ingredients: null });
   });
+  it("uses the translated ingredients, but trusts a partial list only when it shows chametz", async () => {
+    const answer = (product: object) => vi.spyOn(globalThis, "fetch").mockResolvedValueOnce(new Response(JSON.stringify({ product })));
+    const check = async (ids: string[], allergens: string[] = []) => {
+      answer({ lang: "fr", ingredients_text: "…", ingredients: ids.map((id) => ({ id })), allergens_tags: allergens });
+      return (await lookup(code, { rules: parseList("[chametz]\nwheat\ngluten"), store: null, sources: [openFoodFacts] })).status;
+    };
+    expect(await check(["en:wheat-flour", "fr:truc"])).toBe("chametz");
+    expect(await check(["en:rice", "en:salt"])).toBe("none_found");
+    expect(await check(["en:rice", "fr:truc"])).toBe("unknown");
+    expect(await check([], ["en:gluten"])).toBe("chametz");
+    expect(await check([], ["en:milk"])).toBe("unknown");
+  });
+
   it("turns HTML codes back into characters", async () => {
     reply({ product: { lang: "en", product_name: "M&amp;M", ingredients_text: "sugar, salt &lt; 1%" } });
     expect(await openFoodFacts(code)).toMatchObject({ name: "M&M", ingredients: "sugar, salt < 1%" });

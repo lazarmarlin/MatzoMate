@@ -1,5 +1,5 @@
 import type { Rule } from "./list";
-import { searchName } from "./product-name";
+import { searchName, type Name } from "./product-name";
 import type { SourceResult } from "./sources";
 import type { Store } from "./store";
 import { judge, type Verdict } from "./verdict";
@@ -21,29 +21,34 @@ export interface CheckResult extends Verdict {
 }
 
 type Source = (barcode: string) => Promise<SourceResult | null>;
-type WebSearch = (barcode: string, knownName: string | null) => Promise<SourceResult[]>;
+type WebSearch = (barcode: string, known: Name | null) => Promise<SourceResult[]>;
 
 const DAY = 86_400_000;
 const KEEP_FOUND = 30 * DAY;
 const KEEP_FOUND_ON_WEB = 180 * DAY; // Finding these again costs a search.
 const KEEP_MISSING = 7 * DAY;
 /** Raise this when the search improves, so that products it missed or got wrong are looked up again. */
-export const SEARCH_VERSION = 5;
+export const SEARCH_VERSION = 6;
 
 export class SourcesUnavailable extends Error {}
 
-const decides = (result: SourceResult) => !!result.ingredients && result.web !== "maybe";
-const onlyWeb = (results: SourceResult[]) => !results.some((result) => result.ingredients && !result.web);
+/** Judges one result. A partial list without chametz says nothing about the ingredients it lacks. */
+function verdictOf(result: SourceResult, rules: Rule[]): Verdict {
+  const verdict = judge(result.ingredients, rules);
+  return result.partial && verdict.status !== "chametz" ? { status: "unknown", ingredients: [] } : verdict;
+}
+const decides = (result: SourceResult, rules: Rule[]) =>
+  result.web !== "maybe" && verdictOf(result, rules).status !== "unknown";
 
 /** Picks the result to show. If the sources disagree, the one that found chametz wins. */
 export function combine(barcode: string, results: SourceResult[], rules: Rule[]): CheckResult {
   const rank = { chametz: 0, none_found: 1, unknown: 2 };
   const judged = results
     .filter((result) => result.web !== "maybe")
-    .map((result) => ({ result, verdict: judge(result.ingredients, rules) }))
+    .map((result) => ({ result, verdict: verdictOf(result, rules) }))
     .sort((a, b) => rank[a.verdict.status] - rank[b.verdict.status]);
   const best = judged[0];
-  const maybe = best?.result.ingredients ? [] : results.filter((result) => result.web === "maybe");
+  const maybe = best && best.verdict.status !== "unknown" ? [] : results.filter((result) => result.web === "maybe");
   return {
     barcode,
     name: best?.result.name ?? judged.find(({ result }) => result.name)?.result.name ?? null,
@@ -65,18 +70,22 @@ export async function lookup(
     store: Store | null;
   },
 ): Promise<CheckResult> {
+  const enough = (result: SourceResult) => decides(result, rules);
+  const onlyWeb = (results: SourceResult[]) => !results.some((result) => enough(result) && !result.web);
   // A database problem must not stop a lookup.
+  // Without a name there is nothing to search for.
+  const named = (results: SourceResult[]) => results.some((result) => result.name);
   let saved = await store?.get(barcode).catch((error) => {
     console.error("Reading saved product failed", error);
     return null;
   });
   // Forget what an older version of the web search found or missed. Food database results stay valid.
-  if (saved && saved.version < SEARCH_VERSION && saved.results.every((result) => result.web || !result.ingredients)) saved = null;
+  if (saved && saved.version < SEARCH_VERSION && onlyWeb(saved.results)) saved = null;
   if (saved) {
-    const withIngredients = saved.results.filter(decides);
+    const withIngredients = saved.results.filter(enough);
     const keep = withIngredients.length === 0 ? KEEP_MISSING
       : withIngredients.every((result) => result.web) ? KEEP_FOUND_ON_WEB : KEEP_FOUND;
-    if (Date.now() - saved.savedAt.getTime() < keep) return { ...combine(barcode, saved.results, rules), searched: onlyWeb(saved.results), saved: true };
+    if (Date.now() - saved.savedAt.getTime() < keep) return { ...combine(barcode, saved.results, rules), searched: onlyWeb(saved.results) && named(saved.results), saved: true };
   }
 
   const settled = await Promise.allSettled(sources.map((source) => source(barcode)));
@@ -91,20 +100,20 @@ export async function lookup(
 
   let searched = false;
   // The web search costs money and is less certain, so it runs only when the databases fall short.
-  if (web && !results.some((result) => result.ingredients)) {
+  if (web && !results.some(enough)) {
     searched = true;
     try {
       const known = results.find((result) => result.name);
       const name = searchName(known?.name ?? null, known?.brand ?? null);
-      results.push(...(await web(barcode, name)));
+      results.push(...(await web(barcode, name ? { name, brand: known?.brand ?? null } : null)));
     } catch (error) {
       failed++;
       console.error("Web search failed", error);
     }
   }
 
-  const complete = results.some(decides);
-  if (!complete && saved?.results.some(decides)) {
+  const complete = results.some(enough);
+  if (!complete && saved?.results.some(enough)) {
     return combine(barcode, saved.results, rules); // Old ingredients beat none, so don't overwrite them.
   }
   if (failed > 0 && !complete) {
@@ -114,5 +123,5 @@ export async function lookup(
   if (complete || web) {
     await store?.put(barcode, results, SEARCH_VERSION).catch((error) => console.error("Saving product failed", error));
   }
-  return { ...combine(barcode, results, rules), searched };
+  return { ...combine(barcode, results, rules), searched: searched && named(results) };
 }
