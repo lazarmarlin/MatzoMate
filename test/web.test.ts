@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { findIngredients, hasBarcode, isCatalog, productTitle, urlHasBarcode } from "../lib/page";
 import { parseList } from "../lib/list";
 import { lookup, SourcesUnavailable } from "../lib/lookup";
+import type { Saved, Store } from "../lib/store";
 import { searchWeb } from "../lib/web";
 
 const code = "0077544826007";
@@ -77,6 +78,26 @@ describe("searching the web", () => {
     expect(await lookup(code, { rules, store: null, web, sources: [async () => ({ ...found, ingredients: null })] }))
       .toMatchObject({ status: "chametz", source: "shop.com", web: true });
     expect(web).toHaveBeenCalledWith(code, "Bissli");
+  });
+  it("saves what the web search found, so that the next person doesn't search again", async () => {
+    let saved: Saved | null = null;
+    const store: Store = {
+      get: async () => saved,
+      put: async (_, results) => { saved = { results, savedAt: new Date(Date.now() - 100 * 86_400_000) }; },
+    };
+    const page = { source: "shop.com", url: "https://shop.com/a", name: "Bissli", brand: null, ingredients: "wheat, salt", web: true as const };
+    const web = vi.fn(async () => [page]);
+    const options = { rules, store, web, sources: [async () => null] };
+    const first = await lookup(code, options);
+    expect(await lookup(code, options)).toEqual(first);
+    expect(first).toMatchObject({ status: "chametz", source: "shop.com" });
+    expect(web).toHaveBeenCalledTimes(1);
+
+    // Once it is old, a search that finds nothing must not erase it.
+    saved = { results: [page], savedAt: new Date(0) };
+    web.mockResolvedValue([]);
+    expect((await lookup(code, options)).status).toBe("chametz");
+    expect(saved.results).toEqual([page]);
   });
   it("does not call a product missing when the web search fails", async () => {
     vi.spyOn(console, "error").mockImplementation(() => {});

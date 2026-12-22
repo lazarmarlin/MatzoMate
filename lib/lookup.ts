@@ -17,6 +17,7 @@ type WebSearch = (barcode: string, knownName: string | null) => Promise<SourceRe
 
 const DAY = 86_400_000;
 const KEEP_FOUND = 30 * DAY;
+const KEEP_FOUND_ON_WEB = 180 * DAY; // Finding these again costs a search.
 const KEEP_MISSING = 7 * DAY;
 
 export class SourcesUnavailable extends Error {}
@@ -54,7 +55,9 @@ export async function lookup(
     return null;
   });
   if (saved) {
-    const keep = saved.results.some((result) => result.ingredients) ? KEEP_FOUND : KEEP_MISSING;
+    const withIngredients = saved.results.filter((result) => result.ingredients);
+    const keep = withIngredients.length === 0 ? KEEP_MISSING
+      : withIngredients.every((result) => result.web) ? KEEP_FOUND_ON_WEB : KEEP_FOUND;
     if (Date.now() - saved.savedAt.getTime() < keep) return combine(barcode, saved.results, rules);
   }
 
@@ -79,12 +82,14 @@ export async function lookup(
   }
 
   const complete = results.some((result) => result.ingredients);
+  if (!complete && saved?.results.some((result) => result.ingredients)) {
+    return combine(barcode, saved.results, rules); // Old ingredients beat none, so don't overwrite them.
+  }
   if (failed > 0 && !complete) {
-    if (saved) return combine(barcode, saved.results, rules); // Old data beats none.
     throw new SourcesUnavailable(); // "Not found" would be a guess here.
   }
-  // Don't save "not found" while a source is down, so that it gets asked again.
-  if (complete || failed === 0) {
+  // Save "not found" only when the web was searched too, or turning web search on would change nothing.
+  if (complete || web) {
     await store?.put(barcode, results).catch((error) => console.error("Saving product failed", error));
   }
   return combine(barcode, results, rules);
