@@ -42,7 +42,7 @@ describe("finding the ingredient list", () => {
     ["Ingredients: Sugar, Salt\n\nHi\n\nIngredients\nSugar, Salt", "Sugar, Salt"],
     ["Ingredients\nNutrition Information\nReviews\nWarning\nWheat Flour, Butter, Sugar, Salt\nHi", "Wheat Flour, Butter, Sugar, Salt"],
     ["Made in the USA. Ingredients Nutrition Information Reviews Warning Corn Syrup, Sugar, Salt, Water. Nutrition Facts Servings", "Corn Syrup, Sugar, Salt, Water."],
-    ["| Fat | 0 g |\n| Ingredients |  |\n---|\n| Corn syrup | Sugar |\n| Salt |  |\n| Food properties |  |", "Corn syrup, Sugar, Salt."],
+    ["| Fat | 0 g |\n| Ingredients |  |\n---|\n| Corn syrup | Sugar |\n| Salt |  |\n| Food properties |  |\n---|\n| Source | USDA |", "Corn syrup, Sugar, Salt."],
   ])("reads %j", (page, expected) => expect(findIngredients(page)).toBe(expected));
 
   it.each([
