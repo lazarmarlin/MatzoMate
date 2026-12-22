@@ -35,7 +35,7 @@ HOW IT WORKS:
 2. I look up the ingredients and text you what I find.
 3. If I'm not sure it's the right product, I ask.
 
-I can't tell you if a product is kosher for Passover, so always look for a certification. Text STOP to stop.`;
+I can't always be sure so make sure to double and triple check. Text STOP to stop.`;
 export const HELP = "Text me a photo of a product's barcode or front, or type the barcode number, and I'll look for chametz in its ingredients.";
 export const INCOMPLETE = "That number isn't a complete barcode. Include the small digits at both ends, or text a photo of the barcode.";
 export const BAD_PHOTO = "I couldn't read that photo. Try again with the barcode, or the whole front of the package, sharp and well lit.";
@@ -43,7 +43,7 @@ export const LOOKING = "Not in the usual places. I'm searching deeper, which can
 export const FAILED = "I couldn't check that just now. Please try again in a few minutes.";
 export const LIMIT = "You've reached today's limit. Please try again tomorrow, and check the package until then.";
 
-export const THANKS = "Great. Text me the next product any time.";
+export const THANKS = "Great! Saving those results.";
 export const WHICH = "That's all I found. Reply with the brand, product and flavor and I'll search again, or check the label on the package.";
 
 /** The answer for a barcode that a source has, so there is no doubt about the product. */
