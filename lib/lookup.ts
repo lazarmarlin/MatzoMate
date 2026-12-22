@@ -78,6 +78,8 @@ interface Options {
   /** Runs the AI search if the rest falls short. Otherwise the result only says that it could run. */
   deep?: boolean;
   store: Store | null;
+  /** Gets the products that were found, so that they can be saved under their names too. */
+  onFound?: (results: SourceResult[]) => Promise<void>;
 }
 
 const nameOf = (results: SourceResult[]): Name | null => {
@@ -86,12 +88,14 @@ const nameOf = (results: SourceResult[]): Name | null => {
   return name ? { name, brand: known?.brand ?? null } : null;
 };
 
-export async function lookup(barcode: string, { rules, sources, web, ai, deep, store }: Options): Promise<CheckResult> {
+export async function lookup(barcode: string, { rules, sources, web, ai, deep, store, onFound }: Options): Promise<CheckResult> {
   const enough = (result: SourceResult) => decides(result, rules);
   const onlyWeb = (results: SourceResult[]) => !results.some((result) => enough(result) && !result.web);
-  const save = (results: SourceResult[], usedAI: boolean) =>
+  const save = (results: SourceResult[], usedAI: boolean) => Promise.all([
     // A database problem must not stop a lookup.
-    store?.put(barcode, results, SEARCH_VERSION, usedAI).catch((error) => console.error("Saving product failed", error));
+    store?.put(barcode, results, SEARCH_VERSION, usedAI).catch((error) => console.error("Saving product failed", error)),
+    results.some(enough) && onFound?.(results.filter(enough)),
+  ]);
   // Without a name there is nothing to search for.
   const named = (results: SourceResult[]) => results.some((result) => result.name);
 
