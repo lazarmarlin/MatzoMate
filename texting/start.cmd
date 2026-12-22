@@ -53,14 +53,26 @@ echo   3  Answer real texts.
 echo   4  Change the settings.
 echo   5  Quit
 choice /c 12345 /n /m "Type a number: "
-if errorlevel 5 exit /b
-if errorlevel 4 (
-  start "" /wait notepad texting\.env
-  goto menu
-)
+rem Kept at once, because other commands change errorlevel.
+set PICK=%errorlevel%
+if "%PICK%"=="1" set MODE=--check
+if "%PICK%"=="2" set MODE=--dry-run
+if "%PICK%"=="3" goto real
+if "%PICK%"=="4" goto settings
+if "%PICK%"=="5" exit /b
+if "%PICK%"=="1" goto start
+if "%PICK%"=="2" goto start
+goto end
+
+:settings
+start "" /wait notepad texting\.env
+goto menu
+
+:real
 set MODE=
-if errorlevel 3 goto start
-if errorlevel 2 (set MODE=--dry-run) else set MODE=--check
+choice /c yn /n /m "This sends real texts to anyone who texts the phone. Start? (y/n) "
+if errorlevel 2 goto menu
+
 :start
 node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON texting/main.ts %MODE%
 goto menu
