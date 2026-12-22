@@ -14,13 +14,14 @@ export interface Page {
   raw_content?: string | null;
 }
 
-export async function search(query: string): Promise<Page[]> {
+export async function search(query: string, options: { exact_match?: boolean } = {}): Promise<Page[]> {
   // Each search costs one Tavily credit.
   const response = await fetch("https://api.tavily.com/search", {
     method: "POST",
     headers: { "Content-Type": "application/json", Authorization: `Bearer ${process.env.TAVILY_API_KEY}` },
     body: JSON.stringify({
       query,
+      ...options,
       max_results: 20,
       include_raw_content: "text",
       exclude_domains: ["openfoodfacts.org"], // Already asked directly.

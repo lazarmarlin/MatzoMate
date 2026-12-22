@@ -25,6 +25,14 @@ export async function GET(request: Request) {
   const params = new URL(request.url).searchParams;
   const urls = params.getAll("u");
   if (urls.length > 0) return new Response(await extract(urls));
+  const exact = params.get("exact"); // Barcodes: which pages show each one?
+  if (exact) {
+    const blocks = await Promise.all(exact.split(",").map(async (code) => {
+      const pages = await search(`"${code}"`, { exact_match: true }).catch(() => []);
+      return `## ${code}\n${pages.map((page) => `${findIngredients(page.raw_content ?? "") ? "LIST" : "-"} ${page.url.slice(0, 110)} | ${page.title.slice(0, 60)}`).join("\n")}`;
+    }));
+    return new Response(blocks.join("\n"));
+  }
   const query = params.get("near");
   if (query) {
     const pages = await search(query);
