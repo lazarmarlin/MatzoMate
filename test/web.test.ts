@@ -114,6 +114,14 @@ describe("searching the web", () => {
     ] })));
     expect(await searchByName("bissli smokey")).toMatchObject([{ source: "b.com", ingredients: "wheat, salt" }, { source: "a.com" }]);
   });
+  it("doesn't offer another brand's product for a typed name, and then tries the ingredient sites", async () => {
+    const other = { url: "https://regal.example/mango-basil-seed-drink", title: "Mango Basil Seed Drink", raw_content: "Ingredients: water, sugar, guava pulp" };
+    const right = { url: "https://shop.example/a", title: "Rainbow Mango Basil Drink (290 ml)", raw_content: "Ingredients: water, sugar, mango juice" };
+    const fetch = vi.spyOn(globalThis, "fetch");
+    for (const page of [other, right]) fetch.mockResolvedValueOnce(new Response(JSON.stringify({ results: [page] })));
+    expect(await searchByName("Rainbow mango basil seed drinks")).toMatchObject([{ source: "shop.example" }]);
+    expect(fetch).toHaveBeenCalledTimes(2);
+  });
   it("offers close products without deciding, and keeps them for the next person", async () => {
     const pages = [
       { url: "https://www.wegmans.com/a", title: "Granola Factory Kiffles, Apricot | Wegmans", raw_content: "Ingredients: wheat, salt" },

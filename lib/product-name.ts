@@ -60,6 +60,9 @@ export function isExact(title: string, name: string): boolean {
   return inName.size >= 2 && lacks(inName, inTitle).length === 0 && lacks(inTitle, inName).length === 0;
 }
 
+/** The first telling word of a typed name. People type the brand first, so a page without it is another brand's. */
+export const firstWord = (name: string): string | null => [...words(name)][0] ?? null;
+
 export const hasTellingWord = (name: string) => words(name).size > 0;
 
 /**

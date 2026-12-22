@@ -1,5 +1,5 @@
 import { findIngredients, hasBarcode, isCatalog, isRecipe, productTitle, urlHasBarcode } from "./page";
-import { distance, isExact, isSpecific, isTelling, nameFromBarcode, sameProduct, similarLists, type Name } from "./product-name";
+import { distance, firstWord, isExact, isSpecific, isTelling, nameFromBarcode, sameProduct, similarLists, type Name } from "./product-name";
 import type { SourceResult } from "./sources";
 import type { Verdict } from "./verdict";
 
@@ -135,7 +135,9 @@ export const toMatch = ({ name, source, url, ingredients }: SourceResult): Found
 
 /** Finds products by a name the person typed. They pick the right one. */
 export async function searchByName(typed: string): Promise<FoundByName[]> {
-  return close(await search(`${typed} ingredients`), { name: typed, brand: null }).map(toMatch);
+  const known = { name: typed, brand: firstWord(typed) };
+  const found = close(await search(`${typed} ingredients`), known);
+  return (found.length > 0 ? found : close(await search(typed, { include_domains: INGREDIENT_SITES }), known)).map(toMatch);
 }
 
 export const nameSearch = process.env.TAVILY_API_KEY ? searchByName : null;
