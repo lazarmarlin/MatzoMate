@@ -93,7 +93,7 @@ export function ResultCard({ scan, onLabel, onClearLabel, onRetry }: {
       {scan.fromLabel ? (
         <p className="source">From the label you entered. It is kept on this device.</p>
       ) : result?.web && result.url ? (
-        <p className="source">Found by web search on <a href={result.url} target="_blank" rel="noreferrer">{result.source}</a>. Web pages can be wrong or out of date, so compare with the package.</p>
+        <p className="source">{result.web === "name" ? "Matched by name, not barcode, on" : "Found by web search on"} <a href={result.url} target="_blank" rel="noreferrer">{result.source}</a>. {result.web === "name" ? "Make sure it is the same product and flavor, and compare" : "Web pages can be wrong or out of date, so compare"} the ingredients with the package.</p>
       ) : result?.url && (
         <p className="source">Ingredients from <a href={result.url} target="_blank" rel="noreferrer">{result.source}</a>. Recipes change, so compare with the package.</p>
       )}

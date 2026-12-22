@@ -1,0 +1,45 @@
+// Words that don't say which product this is.
+const GENERIC = new Set(
+  `the and for with from pack packs count size bag box can cans bottle jar case each per oz ounce ounces fl gram grams kg
+  lb lbs pound ml liter litre kosher food foods grocery product products brand snack snacks drink drinks beverage beverages
+  non alcoholic alcohol free flavor flavored flavour flavoured natural new shop store buy online delivery ingredients price`.split(/\s+/),
+);
+
+function words(text: string): Set<string> {
+  const plain = text.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase().replace(/['’]/g, "");
+  return new Set((plain.match(/[a-z]{3,}/g) ?? []).map((word) => word.replace(/(?<=[a-z]{3})s$/, "")).filter((word) => !GENERIC.has(word)));
+}
+
+/** True when a page title has every telling word of the name. Names with fewer than two such words match nothing. */
+export function titleMatches(title: string, name: string): boolean {
+  const joined = [...words(title)].join("");
+  const needed = [...words(name)];
+  const present = words(title);
+  // "Vitamalt" and "Vita Malt" are the same words.
+  return needed.length >= 2 && needed.every((word) => present.has(word) || (word.length >= 4 && joined.includes(word)));
+}
+
+/** Shares most of its ingredients with the other list, so both probably describe the same product. */
+export function similarLists(a: string, b: string): boolean {
+  const items = (list: string) =>
+    new Set(list.toLowerCase().split(/[,;:()[\]{}.]/).map((item) => item.trim()).filter((item) => /[a-z]{3}/.test(item)));
+  const [first, second] = [items(a), items(b)];
+  const shared = [...first].filter((item) => second.has(item)).length;
+  return shared >= 2 && shared / Math.min(first.size, second.size) >= 0.5;
+}
+
+/** Asks UPCitemdb which product a barcode belongs to. It has names for many products, but no ingredients. */
+export async function nameFromBarcode(barcode: string): Promise<string | null> {
+  const code = barcode.length === 13 && barcode.startsWith("0") ? barcode.slice(1) : barcode;
+  const response = await fetch(`https://api.upcitemdb.com/prod/trial/lookup?upc=${code}`, {
+    signal: AbortSignal.timeout(6000),
+    cache: "no-store",
+  });
+  if (response.status === 404 || response.status === 400) return null;
+  if (!response.ok) throw new Error(`UPCitemdb answered ${response.status}`);
+  const { items = [] } = (await response.json()) as { items?: { title?: string; brand?: string }[] };
+  const item = items[0];
+  if (!item?.title) return null;
+  const { title, brand } = item;
+  return brand && !title.toLowerCase().includes(brand.toLowerCase()) ? `${brand} ${title}` : title;
+}

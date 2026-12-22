@@ -4,23 +4,29 @@ import type { SourceResult } from "./sources";
 export interface Saved {
   results: SourceResult[];
   savedAt: Date;
+  /** The version of the search that made this. */
+  version: number;
 }
 
 export interface Store {
   get(barcode: string): Promise<Saved | null>;
-  put(barcode: string, results: SourceResult[]): Promise<void>;
+  put(barcode: string, results: SourceResult[], version: number): Promise<void>;
 }
 
 function postgres(url: string): Store {
   const sql = neon(url);
   let ready: Promise<unknown> | undefined;
   const init = () =>
-    (ready ??= sql`
-      CREATE TABLE IF NOT EXISTS products (
-        barcode  text PRIMARY KEY,
-        results  jsonb NOT NULL,
-        saved_at timestamptz NOT NULL DEFAULT now()
-      )`.catch((error) => {
+    (ready ??= sql
+      .transaction([
+        sql`CREATE TABLE IF NOT EXISTS products (
+          barcode  text PRIMARY KEY,
+          results  jsonb NOT NULL,
+          saved_at timestamptz NOT NULL DEFAULT now()
+        )`,
+        sql`ALTER TABLE products ADD COLUMN IF NOT EXISTS version integer NOT NULL DEFAULT 1`,
+      ])
+      .catch((error) => {
       ready = undefined; // Try again on the next request.
       throw error;
     }));
@@ -28,14 +34,16 @@ function postgres(url: string): Store {
   return {
     async get(barcode) {
       await init();
-      const [row] = await sql`SELECT results, extract(epoch FROM saved_at)::float8 AS saved FROM products WHERE barcode = ${barcode}`;
-      return row ? { results: row.results as SourceResult[], savedAt: new Date(row.saved * 1000) } : null;
+      const [row] = await sql`SELECT results, version, extract(epoch FROM saved_at)::float8 AS saved FROM products WHERE barcode = ${barcode}`;
+      return row
+        ? { results: row.results as SourceResult[], savedAt: new Date(row.saved * 1000), version: row.version }
+        : null;
     },
-    async put(barcode, results) {
+    async put(barcode, results, version) {
       await init();
       await sql`
-        INSERT INTO products (barcode, results) VALUES (${barcode}, ${JSON.stringify(results)}::jsonb)
-        ON CONFLICT (barcode) DO UPDATE SET results = excluded.results, saved_at = now()`;
+        INSERT INTO products (barcode, results, version) VALUES (${barcode}, ${JSON.stringify(results)}::jsonb, ${version})
+        ON CONFLICT (barcode) DO UPDATE SET results = excluded.results, version = excluded.version, saved_at = now()`;
     },
   };
 }

@@ -9,7 +9,7 @@ export interface CheckResult extends Verdict {
   brand: string | null;
   source: string | null;
   url: string | null;
-  web: boolean;
+  web: "barcode" | "name" | null;
 }
 
 type Source = (barcode: string) => Promise<SourceResult | null>;
@@ -19,6 +19,8 @@ const DAY = 86_400_000;
 const KEEP_FOUND = 30 * DAY;
 const KEEP_FOUND_ON_WEB = 180 * DAY; // Finding these again costs a search.
 const KEEP_MISSING = 7 * DAY;
+/** Raise this when the search improves, so that products it missed are looked up again. */
+export const SEARCH_VERSION = 2;
 
 export class SourcesUnavailable extends Error {}
 
@@ -35,7 +37,7 @@ export function combine(barcode: string, results: SourceResult[], rules: Rule[])
     brand: best?.result.brand ?? results.find((result) => result.brand)?.brand ?? null,
     source: best?.result.source ?? null,
     url: best?.result.url || null,
-    web: best?.result.web ?? false,
+    web: best?.result.web ?? null,
     ...(best?.verdict ?? { status: "unknown", ingredients: [] }),
   };
 }
@@ -58,7 +60,8 @@ export async function lookup(
     const withIngredients = saved.results.filter((result) => result.ingredients);
     const keep = withIngredients.length === 0 ? KEEP_MISSING
       : withIngredients.every((result) => result.web) ? KEEP_FOUND_ON_WEB : KEEP_FOUND;
-    if (Date.now() - saved.savedAt.getTime() < keep) return combine(barcode, saved.results, rules);
+    const outdated = withIngredients.length === 0 && saved.version < SEARCH_VERSION;
+    if (!outdated && Date.now() - saved.savedAt.getTime() < keep) return combine(barcode, saved.results, rules);
   }
 
   const settled = await Promise.allSettled(sources.map((source) => source(barcode)));
@@ -90,7 +93,7 @@ export async function lookup(
   }
   // Save "not found" only when the web was searched too, or turning web search on would change nothing.
   if (complete || web) {
-    await store?.put(barcode, results).catch((error) => console.error("Saving product failed", error));
+    await store?.put(barcode, results, SEARCH_VERSION).catch((error) => console.error("Saving product failed", error));
   }
   return combine(barcode, results, rules);
 }

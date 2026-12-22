@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { normalizeBarcode } from "../lib/barcode";
 import { parseList } from "../lib/list";
-import { lookup, SourcesUnavailable } from "../lib/lookup";
+import { lookup, SEARCH_VERSION, SourcesUnavailable } from "../lib/lookup";
 import { openFoodFacts, usda, type SourceResult } from "../lib/sources";
 import type { Saved, Store } from "../lib/store";
 
@@ -14,7 +14,7 @@ const down = async () => { throw new Error("down"); };
 function memory(initial?: Saved) {
   let saved = initial ?? null;
   return { get: vi.fn(async () => saved), put: vi.fn(async (_: string, results: SourceResult[]) => {
-    saved = { results, savedAt: new Date() };
+    saved = { results, savedAt: new Date(), version: SEARCH_VERSION };
   }) } satisfies Store;
 }
 
@@ -62,7 +62,7 @@ describe("lookup", () => {
     await lookup(code, { rules, store, sources: [fresh] });
     expect(fresh).toHaveBeenCalledTimes(1);
 
-    const old = memory({ results: [found("sugar")], savedAt: new Date(0) });
+    const old = memory({ results: [found("sugar")], savedAt: new Date(0), version: SEARCH_VERSION });
     expect((await lookup(code, { rules, store: old, sources: [down] })).status).toBe("none_found");
     expect((await lookup(code, { rules, store: old, sources: [fresh] })).status).toBe("chametz");
   });

@@ -46,13 +46,17 @@ export function findIngredients(page: string): string | null {
   const found: string[] = [];
 
   for (const heading of text.matchAll(/(?:^|[\n.|!])[ ]*(?:(?:full|product|list of) )?ingredients?(?: list| statement)?[ ]*(?::|-|\n)\s*/gi)) {
-    const blocks = text.slice(heading.index + heading[0].length, heading.index + 6000).split(/\n\s*\n/);
+    const lines = text.slice(heading.index + heading[0].length, heading.index + 6000).split("\n").map((line) => line.trim());
     let list = "";
-    // A list can run over several blocks. Stop at the first block that ends it.
-    for (const block of blocks) {
-      list = `${list} ${block}`.replace(/\s+/g, " ").trim();
-      if (!isOpen(list)) break;
+    for (let i = 0; i < lines.length; i++) {
+      list = `${list} ${lines[i]}`.replace(/\s+/g, " ").trim();
+      if (!list || isOpen(list)) continue;
+      // A list can be wrapped over lines. When in doubt read on: too much text is safer than too little.
+      const next = lines[i + 1] ?? "";
+      const wrapped = /^\p{Ll}/u.test(next) || (!list.endsWith(".") && (next.match(/,/g) ?? []).length >= 2);
+      if (!wrapped && !/^(?:contains|may contain)\b/i.test(next)) break;
     }
+    list = list.replace(/^ingredients?\s*:\s*/i, "");
     const end = ` ${list}`.search(AFTER_LIST);
     if (end >= 0) list = ` ${list}`.slice(0, end).trim();
     if (CUT_OFF.test(list) || isOpen(list)) return null;

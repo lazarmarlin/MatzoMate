@@ -82,7 +82,7 @@ export function App({ listSize }: { listSize: number }) {
       const label = getLabel(barcode);
       if (label) {
         const verdict = await checkLabel(label);
-        finish(scan, { barcode, name: found?.name ?? null, brand: found?.brand ?? null, source: null, url: null, web: false, ...verdict }, true);
+        finish(scan, { barcode, name: found?.name ?? null, brand: found?.brand ?? null, source: null, url: null, web: null, ...verdict }, true);
       } else if (found) finish(scan, found, false);
       else put({ ...scan, state: "unavailable" });
     } catch {
@@ -97,7 +97,7 @@ export function App({ listSize }: { listSize: number }) {
     const verdict = await checkLabel(text);
     if (scan.barcode) saveLabel(scan.barcode, text);
     const { barcode, result } = scan;
-    finish(scan, { barcode, name: result?.name ?? null, brand: result?.brand ?? null, source: null, url: null, web: false, ...verdict }, true);
+    finish(scan, { barcode, name: result?.name ?? null, brand: result?.brand ?? null, source: null, url: null, web: null, ...verdict }, true);
   }, [finish]);
 
   return (

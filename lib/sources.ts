@@ -7,8 +7,8 @@ export interface SourceResult {
   brand: string | null;
   /** English ingredient text, or null when the source has none. */
   ingredients: string | null;
-  /** Set when this came from a web page instead of a food database. */
-  web?: true;
+  /** Set when this came from a web page: how the page was matched to the product. */
+  web?: "barcode" | "name";
 }
 
 const TIMEOUT_MS = 6000;

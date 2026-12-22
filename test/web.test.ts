@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { findIngredients, hasBarcode, isCatalog, productTitle, urlHasBarcode } from "../lib/page";
 import { parseList } from "../lib/list";
-import { lookup, SourcesUnavailable } from "../lib/lookup";
+import { lookup, SEARCH_VERSION, SourcesUnavailable } from "../lib/lookup";
 import type { Saved, Store } from "../lib/store";
 import { searchWeb } from "../lib/web";
 
@@ -32,6 +32,8 @@ describe("finding the ingredient list", () => {
     ["## Ingredients\n\nWheat Flour, Palm Oil,\n\nSalt\n\nReviews", "Wheat Flour, Palm Oil, Salt"],
     ["**INGREDIENTS:** SUGAR, OIL (PALM, CANOLA), SALT DIRECTIONS: Eat.", "SUGAR, OIL (PALM, CANOLA), SALT"],
     ["Ingredients: Sugar, Salt. Contains: Wheat.\n\nMore", "Sugar, Salt. Contains: Wheat."],
+    ["Ingredients: Sugar, palm\noil, wheat\nQuick links", "Sugar, palm oil, wheat"],
+    ["Ingredients\nIngredients: Sugar, Salt.\nContains: Milk\nMore", "Sugar, Salt. Contains: Milk"],
     ["Ingredients: Sugar, Salt\n\nHi\n\nIngredients\nSugar, Salt", "Sugar, Salt"],
   ])("reads %j", (page, expected) => expect(findIngredients(page)).toBe(expected));
 
@@ -52,8 +54,10 @@ describe("finding the ingredient list", () => {
 });
 
 describe("searching the web", () => {
-  const answer = (...pages: object[][]) => {
+  /** Answers the name lookup first, then one search after another. */
+  const answer = (title: string | null, ...pages: object[][]) => {
     const fetch = vi.spyOn(globalThis, "fetch");
+    fetch.mockResolvedValueOnce(new Response(JSON.stringify({ items: title ? [{ title }] : [] })));
     for (const results of pages) fetch.mockResolvedValueOnce(new Response(JSON.stringify({ results })));
     return fetch;
   };
@@ -61,31 +65,50 @@ describe("searching the web", () => {
     ({ url: "https://www.shop.com/a", title: "Bissli | Shop", raw_content: `UPC: ${barcode}\n\n${ingredients}` });
 
   it("ignores pages about another barcode", async () => {
-    answer([page("999999999993", "Ingredients: sugar, salt")]);
+    answer(null, [page("999999999993", "Ingredients: sugar, salt")]);
     expect(await searchWeb(code, null)).toEqual([]);
   });
   it("searches again by name when the first page has no list", async () => {
-    const fetch = answer([page("077544826007", "Tasty.")], [page("077544826007", "Ingredients: wheat, salt")]);
+    const fetch = answer(null, [page("077544826007", "Tasty.")], [page("077544826007", "Ingredients: wheat, salt")]);
     expect(await searchWeb(code, null)).toMatchObject([{ source: "shop.com", name: "Bissli", ingredients: "wheat, salt" }]);
-    expect(fetch).toHaveBeenCalledTimes(2);
+    expect(fetch).toHaveBeenCalledTimes(3);
+  });
+  it("accepts pages without the barcode only when two sites agree", async () => {
+    const shop = (site: string, title: string, list: string) =>
+      ({ url: `https://${site}/a`, title, raw_content: `Ingredients\n${list}\nQuick links\nStore hours` });
+    const a = shop("a.com", "Vita Malt Ginger – A", "Water, sugar, barley malt, hops, natural ginger flavor.");
+    const b = shop("b.com", "Vitamalt Non-Alcoholic Malt Beverage, Ginger", "Water, Sugar, Barley malt, Hops, Ginger flavour");
+    const classic = shop("c.com", "Vita Malt Classic", "Water, sugar, barley malt, hops");
+    answer("Vita Malt Ginger", [a, classic]);
+    expect(await searchWeb(code, null)).toMatchObject([{ ingredients: null, name: "Vita Malt Ginger" }]);
+    answer("Vita Malt Ginger", [a, b, classic]);
+    const found = await searchWeb(code, null);
+    expect(found.map((result) => result.source)).toEqual(["a.com", "b.com"]);
+    expect(found[0]).toMatchObject({ web: "name", ingredients: "Water, sugar, barley malt, hops, natural ginger flavor." });
+  });
+  it("looks up missed products again after the search improves", async () => {
+    const store: Store = { get: async () => ({ results: [], savedAt: new Date(), version: SEARCH_VERSION - 1 }), put: async () => {} };
+    const web = vi.fn(async () => []);
+    await lookup(code, { rules, store, web, sources: [async () => null] });
+    expect(web).toHaveBeenCalledTimes(1);
   });
 
   it("runs only when the databases have no ingredients", async () => {
     const found = { source: "Open Food Facts", url: "https://x.com", name: "Bissli", brand: null, ingredients: "sugar" };
-    const web = vi.fn(async () => [{ ...found, source: "shop.com", ingredients: "wheat, salt", web: true as const }]);
+    const web = vi.fn(async () => [{ ...found, source: "shop.com", ingredients: "wheat, salt", web: "barcode" as const }]);
     await lookup(code, { rules, store: null, web, sources: [async () => found] });
     expect(web).not.toHaveBeenCalled();
     expect(await lookup(code, { rules, store: null, web, sources: [async () => ({ ...found, ingredients: null })] }))
-      .toMatchObject({ status: "chametz", source: "shop.com", web: true });
+      .toMatchObject({ status: "chametz", source: "shop.com", web: "barcode" });
     expect(web).toHaveBeenCalledWith(code, "Bissli");
   });
   it("saves what the web search found, so that the next person doesn't search again", async () => {
     let saved: Saved | null = null;
     const store: Store = {
       get: async () => saved,
-      put: async (_, results) => { saved = { results, savedAt: new Date(Date.now() - 100 * 86_400_000) }; },
+      put: async (_, results) => { saved = { results, savedAt: new Date(Date.now() - 100 * 86_400_000), version: SEARCH_VERSION }; },
     };
-    const page = { source: "shop.com", url: "https://shop.com/a", name: "Bissli", brand: null, ingredients: "wheat, salt", web: true as const };
+    const page = { source: "shop.com", url: "https://shop.com/a", name: "Bissli", brand: null, ingredients: "wheat, salt", web: "barcode" as const };
     const web = vi.fn(async () => [page]);
     const options = { rules, store, web, sources: [async () => null] };
     const first = await lookup(code, options);
@@ -94,7 +117,7 @@ describe("searching the web", () => {
     expect(web).toHaveBeenCalledTimes(1);
 
     // Once it is old, a search that finds nothing must not erase it.
-    saved = { results: [page], savedAt: new Date(0) };
+    saved = { results: [page], savedAt: new Date(0), version: SEARCH_VERSION };
     web.mockResolvedValue([]);
     expect((await lookup(code, options)).status).toBe("chametz");
     expect(saved.results).toEqual([page]);

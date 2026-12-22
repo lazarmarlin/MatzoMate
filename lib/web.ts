@@ -1,10 +1,11 @@
 import { findIngredients, hasBarcode, isCatalog, productTitle, urlHasBarcode } from "./page";
+import { nameFromBarcode, similarLists, titleMatches } from "./product-name";
 import type { SourceResult } from "./sources";
 
 const TIMEOUT_MS = 15_000;
 const MAX_PAGES = 4;
 
-interface Page {
+export interface Page {
   url: string;
   title: string;
   content?: string | null;
@@ -29,40 +30,55 @@ async function search(query: string): Promise<Page[]> {
   return ((await response.json()) as { results?: Page[] }).results ?? [];
 }
 
-function readPages(pages: Page[], barcode: string) {
-  const matching = pages.filter((page) =>
-    urlHasBarcode(page.url, barcode) || hasBarcode(`${page.title}\n${page.content ?? ""}\n${page.raw_content ?? ""}`, barcode));
-  const results = matching.flatMap((page): SourceResult[] => {
-    const text = page.raw_content ?? "";
-    const ingredients = isCatalog(text) ? null : findIngredients(text);
-    if (!ingredients || !/^https?:/.test(page.url)) return [];
-    return [{
-      source: new URL(page.url).hostname.replace(/^www\./, ""),
-      url: page.url,
-      name: productTitle(page.title),
-      brand: null,
-      ingredients,
-      web: true,
-    }];
-  });
-  const named = matching.find((page) => !isCatalog(page.raw_content ?? ""));
-  return { results: results.slice(0, MAX_PAGES), name: named ? productTitle(named.title) : null };
+const showsBarcode = (page: Page, barcode: string) =>
+  urlHasBarcode(page.url, barcode) || hasBarcode(`${page.title}\n${page.content ?? ""}\n${page.raw_content ?? ""}`, barcode);
+
+function read(page: Page, match: "barcode" | "name"): SourceResult[] {
+  const text = page.raw_content ?? "";
+  const ingredients = isCatalog(text) ? null : findIngredients(text);
+  if (!ingredients || !/^https?:/.test(page.url)) return [];
+  const source = new URL(page.url).hostname.replace(/^www\./, "");
+  return [{ source, url: page.url, name: productTitle(page.title), brand: null, ingredients, web: match }];
+}
+
+/** Pages without the barcode count only when a second site has the same product name and a similar list. */
+function agreeing(pages: Page[], name: string): SourceResult[] {
+  const results = pages.filter((page) => titleMatches(page.title, name)).flatMap((page) => read(page, "name"));
+  return results.filter((result) =>
+    results.some((other) => other.source !== result.source && similarLists(result.ingredients!, other.ingredients!)));
 }
 
 /**
- * Looks for product pages that show this exact barcode and an ingredient list.
- * If the barcode alone finds only a name, searches once more with that name.
+ * Finds ingredients on the web. A page that shows the barcode is enough on its own.
+ * Many shops don't show it, so otherwise two sites have to agree on the name and the ingredients.
  */
 export async function searchWeb(barcode: string, knownName: string | null): Promise<SourceResult[]> {
+  const listed = await nameFromBarcode(barcode).catch((error) => {
+    console.error("Name lookup failed", error);
+    return null;
+  });
   const code = barcode.length === 13 && barcode.startsWith("0") ? barcode.slice(1) : barcode;
-  const first = readPages(await search(`${knownName ?? ""} UPC ${code} ingredients`.trim()), barcode);
-  if (first.results.length > 0) return first.results;
+  let name = listed ?? knownName;
 
-  const name = knownName ?? first.name;
-  if (!name) return [];
-  const second = readPages(await search(`${name} ingredients list`), barcode);
-  if (second.results.length > 0) return second.results;
-  return knownName ? [] : [{ source: "web search", url: "", name, brand: null, ingredients: null, web: true }];
+  const pages = await search(name ? `${name} ingredients ${code}` : `UPC ${code} ingredients`);
+  const confirmed = (from: Page[]) =>
+    from.filter((page) => showsBarcode(page, barcode)).flatMap((page) => read(page, "barcode")).slice(0, MAX_PAGES);
+  const exact = confirmed(pages);
+  if (exact.length > 0) return exact;
+
+  if (!name) {
+    // The barcode led to a page that names the product but has no ingredients, so search for the name.
+    const named = pages.find((page) => showsBarcode(page, barcode) && !isCatalog(page.raw_content ?? ""));
+    name = named ? productTitle(named.title) : null;
+    if (!name) return [];
+    const more = await search(`${name} ingredients`);
+    const second = confirmed(more);
+    if (second.length > 0) return second;
+    pages.push(...more);
+  }
+  const byName = agreeing(pages, name);
+  if (byName.length > 0) return byName.slice(0, MAX_PAGES).map((result) => ({ ...result, name }));
+  return knownName ? [] : [{ source: "web search", url: "", name, brand: null, ingredients: null, web: "name" }];
 }
 
 export const webSearch = process.env.TAVILY_API_KEY ? searchWeb : null;
