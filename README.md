@@ -27,6 +27,10 @@ Phones only allow the camera on `https` pages, so test scanning on a deployed co
 | `npm run typecheck` | Checks the types |
 | `npm run build` | Makes a production build |
 
+## Answer texts
+
+A program for your own computer answers texts through an Android phone. See [`texting/README.md`](texting/README.md).
+
 ## Settings
 
 All three are optional. Set them in Vercel, or in `.env.local` on your computer. See [`.env.example`](.env.example).

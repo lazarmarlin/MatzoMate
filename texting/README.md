@@ -32,6 +32,7 @@ The computer has to stay awake and the program has to keep running. After a brea
 ## Good to know
 
 - Anyone who has the number can use it. `texting/.env` has daily limits, and a list of allowed numbers if you want one.
+- A photo without a readable barcode goes to Claude (Anthropic's AI), which reads the product's name. The app doesn't keep it.
 - It ignores group messages and short numbers. People can text STOP and START.
 - It raises Android's limit on texts sent by a program from 30 to 200 in half an hour. Above the limit, the phone asks on its screen.
 - Many identical-looking replies from an ordinary number can make a carrier block it as spam.
