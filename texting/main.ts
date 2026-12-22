@@ -5,7 +5,7 @@ import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
 import { connect, SignInNeeded } from "./app.ts";
 import { createBot, emptyMemory, type Memory } from "./bot.ts";
-import { Phone, PhoneError } from "./phone.ts";
+import { pages, Phone, PhoneError } from "./phone.ts";
 import { readBarcode } from "./read-barcode.ts";
 
 const HOUR = 3_600_000;
@@ -64,7 +64,8 @@ async function check() {
 
 async function run() {
   try {
-    state = { ...state, ...JSON.parse(readFileSync(STATE, "utf8")) };
+    const saved = JSON.parse(readFileSync(STATE, "utf8")) as Partial<State>;
+    state = { ...state, ...saved, memory: { ...state.memory, ...saved.memory } };
   } catch (error) {
     // A damaged file must not be taken for a first run, which would answer messages again.
     if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
@@ -83,13 +84,13 @@ async function run() {
     save: options["dry-run"] ? () => {} : save,
     allowed: (process.env.ALLOWED_NUMBERS ?? "").split(",").filter((entry) => entry.trim()),
     async send(message, text) {
-      if (options["dry-run"]) return console.log(`\n--- Reply to ${masked(message.from)} ---\n${text}\n`);
-      await phone.send(message.sim, message.from, text);
+      if (options["dry-run"]) return console.log(`\n--- Reply to ${masked(message.from)} ---\n${pages(text).join("\n\n--- Second text ---\n")}\n`);
+      for (const page of pages(text)) await phone.send(message.sim, message.from, page);
       log(`Replied to ${masked(message.from)}`);
     },
   });
 
-  log("Waiting for texts. Press Ctrl+C to stop.");
+  log("Waiting for texts. A number has to text \"start matzomate\" first. Press Ctrl+C to stop.");
   let problem = "";
   let waitingSince = 0;
   for (;;) {

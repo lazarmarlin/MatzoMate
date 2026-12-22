@@ -26,15 +26,29 @@ const CALLER = "com.android.shell";
 const quote = (value: string) => `'${value.replaceAll("'", `'\\''`)}'`;
 const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
+/** The only symbols that are kept. With one of these in it, a text message holds less than half as much. */
+const SYMBOLS = "\u203c\u2705"; // The double exclamation mark and the check mark.
+
 /** Turns text into characters that every phone shows and that fit the most in one text message. */
 export function plain(text: string): string {
-  return text.normalize("NFKD").replace(/[‘’`´]/g, "'").replace(/[“”]/g, '"').replace(/[–—]/g, "-").replace(/…/g, "...")
+  const clean = (piece: string) => piece.normalize("NFKD").replace(/[‘’`´]/g, "'").replace(/[“”]/g, '"').replace(/[–—]/g, "-").replace(/…/g, "...")
     .replace(/[[{]/g, "(").replace(/[\]}]/g, ")").replace(/[^\n\x20-\x7e]|[\\^~|]/g, "");
+  return text.split(new RegExp(`([${SYMBOLS}])`)).map((piece, index) => (index % 2 ? piece : clean(piece))).join("");
 }
 
 /** Splits a long text into parts, which the phone that gets them joins again. */
 export function splitText(text: string): string[] {
-  return text.length <= 160 ? [text] : text.match(/[^]{1,153}/g)!;
+  const [alone, joined] = /[^\x00-\x7f]/.test(text) ? [70, 67] : [160, 153];
+  return text.length <= alone ? [text] : text.match(new RegExp(`[^]{1,${joined}}`, "g"))!;
+}
+
+const MAX_PARTS = 8;
+
+/** Cuts a reply in two before its ingredient list when it is too long to arrive well as one text. */
+export function pages(reply: string): string[] {
+  const text = plain(reply);
+  const cut = text.indexOf("\n\nFULL INGREDIENTS LIST:");
+  return cut > 0 && splitText(text).length > MAX_PARTS ? [text.slice(0, cut), text.slice(cut + 2)] : [text];
 }
 
 /**

@@ -40,10 +40,11 @@ The computer has to stay awake and the program has to keep running. After a brea
 
 ## Good to know
 
+- A number gets replies only after it texts **start matzomate**. STOP ends that. In a practice run, start again each time.
 - When a product was only matched by name, it answers with the best match first and then asks if that was right. After a NO it tries the next match, then a deeper search. You can also reply with the right name, such as "No, the grill flavor of Osem Bissli".
 - Anyone who has the number can use it. `texting/.env` has daily limits, and a list of allowed numbers if you want one.
 - A photo without a readable barcode goes to Claude (Anthropic's AI), which reads the product's name. The app doesn't keep it.
-- It ignores group messages and short numbers. People can text STOP and START.
+- It ignores group messages and short numbers. 
 - It raises Android's limit on texts sent by a program from 30 to 200 in half an hour. Above the limit, the phone asks on its screen.
 - Many identical-looking replies from an ordinary number can make a carrier block it as spam.
-- What it remembers (daily counts, which texts it answered, and who texted STOP) is in `.matzo-mate-texting.json` in your home folder.
+- What it remembers (daily counts, which texts it answered, and who started) is in `.matzo-mate-texting.json` in your home folder.

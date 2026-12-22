@@ -20,10 +20,10 @@ export interface Memory {
   ai: number;
   /** Numbers that got the instructions today, so that two programs can't keep answering each other. */
   helped: string[];
-  /** Numbers that texted STOP. */
-  stopped: string[];
+  /** Numbers that texted "start matzomate", until they text STOP. Nobody else gets replies. */
+  started: string[];
 }
-export const emptyMemory = (): Memory => ({ day: "", products: {}, total: 0, ai: 0, helped: [], stopped: [] });
+export const emptyMemory = (): Memory => ({ day: "", products: {}, total: 0, ai: 0, helped: [], started: [] });
 
 interface Options {
   app: App;
@@ -40,13 +40,14 @@ interface Options {
 }
 
 const KEEP_QUESTION_MS = 3_600_000;
+const MAX_HELP = 5; // In a day.
 const MAX_PHOTO = 3.5 * 1024 * 1024;
 const STOP = /^\s*(?:stop|stopall|unsubscribe|cancel|end|quit)\s*[.!]?\s*$/i;
 const YES = /^\s*(?:y|yes|yep|yeah|yup|correct|right|ok|okay|thanks|thank you|thx)\b/i;
 const NO = /^\s*(?:no|n|nope|nah|wrong)\b[\s,.:;!-]*/i;
 /** Words that come with a no but don't name a product. */
 const FILLER = /\b(?:no|not|it|its|it's|it’s|is|isn't|isn’t|that|thats|that's|that’s|this|the|a|one|product|item|flavor|wrong|right|correct|different|sorry|thanks|thank|you|sure|at|all)\b/gi;
-const START = /^\s*(?:start|unstop)\s*[.!]?\s*$/i;
+const START = /^\W*start\s*matz[oa]h?[\s-]*mate\W*$/i;
 
 /** The last 10 digits, so that +1 and spaces make no difference. */
 export const sameNumber = (number: string) => number.replace(/\D/g, "").slice(-10);
@@ -100,6 +101,16 @@ export function createBot({ app, image, readBarcode, send, limits, memory, save,
     memory.ai++;
     save();
     return true;
+  }
+
+  /** Explains how it works, but not over and over, because another program could be texting. */
+  async function help(message: Message, text: string): Promise<void> {
+    newDay();
+    const person = sameNumber(message.from);
+    const enough = memory.helped.filter((helped) => helped === person).length >= MAX_HELP;
+    if (!enough) memory.helped.push(person);
+    save();
+    if (!enough) await send(message, text);
   }
 
   async function answer(message: Message): Promise<void> {
@@ -179,11 +190,7 @@ export function createBot({ app, image, readBarcode, send, limits, memory, save,
     }
 
     if (message.images.length === 0 && (typed === null || typed === "incomplete")) {
-      newDay();
-      if (memory.helped.filter((helped) => helped === person).length >= 3) return;
-      memory.helped.push(person);
-      save();
-      return reply(typed ? replies.INCOMPLETE : replies.HELP);
+      return help(message, typed ? replies.INCOMPLETE : replies.HELP);
     }
 
     if (!take(person)) return sayLimit();
@@ -212,13 +219,16 @@ export function createBot({ app, image, readBarcode, send, limits, memory, save,
     // Short numbers and names are banks, shops and other programs.
     if (!/^\+?[\d\s().-]+$/.test(message.from) || person.length < 10) return;
     if (allowed.length > 0 && !allowed.some((number) => sameNumber(number) === person)) return;
-    if (STOP.test(message.text) || START.test(message.text)) {
-      memory.stopped = memory.stopped.filter((number) => number !== person);
-      if (STOP.test(message.text)) memory.stopped.push(person);
-      save();
-      return START.test(message.text) ? send(message, replies.HELP) : undefined;
+    if (STOP.test(message.text)) {
+      memory.started = memory.started.filter((number) => number !== person);
+      questions.delete(person);
+      return save();
     }
-    if (memory.stopped.includes(person)) return;
+    if (START.test(message.text)) {
+      if (!memory.started.includes(person)) memory.started.push(person);
+      return help(message, replies.INTRO);
+    }
+    if (!memory.started.includes(person)) return log("Ignored a text from someone who hasn't texted \"start matzomate\".");
     try {
       await answer(message);
     } catch (error) {
