@@ -71,7 +71,7 @@ describe("AI search", () => {
     expect(await searchWithAI(code, known)).toEqual([]);
   });
   it("only suggests when it is unsure, the brand is another, or nothing says what the barcode is", async () => {
-    replies({ content: [page(`Ingredients: ${list}.`), report({ same_product: false })] });
+    replies({ content: [page(`Ingredients: ${list}.`, "Osem Bissli Onion Smokey Mix"), report({ same_product: false })] });
     expect(await searchWithAI(code, known)).toMatchObject([{ web: "maybe" }]);
     replies({ content: [page(`Ingredients: ${list}.`), report({})] });
     expect(await searchWithAI(code, { name: "Elite Bissli Onion", brand: "Elite" })).toMatchObject([{ web: "maybe" }]);
@@ -86,6 +86,19 @@ describe("AI search", () => {
     const mock = replies({ stop: "pause_turn", content: [page(`Ingredients: ${list}.`)] }, { content: [report({})] });
     expect(await searchWithAI(code, known)).toHaveLength(1);
     expect(mock).toHaveBeenCalledTimes(2);
+  });
+  it("asks for the report when the AI answers in words", async () => {
+    replies({ stop: "end_turn", content: [page(`Ingredients: ${list}.`), { type: "text", text: "Found it." }] }, { content: [report({})] });
+    expect(await searchWithAI(code, known)).toHaveLength(1);
+  });
+  it("trusts an exact name when the AI is too careful", async () => {
+    const pickles = { name: "Liebers Kosher Dill Pickles Whole", brand: "Liebers" };
+    const text = "Ingredients: Cucumbers, Water, Salt.";
+    const copied = { ingredients: "Cucumbers, Water, Salt", same_product: false };
+    replies({ content: [page(text, "Lieber's Whole Kosher Dill Pickles 24 oz"), report(copied)] });
+    expect(await searchWithAI(code, pickles)).toMatchObject([{ web: "name" }]);
+    replies({ content: [page(text, "Lieber's Whole Spicy Dill Pickles 24 oz"), report(copied)] });
+    expect(await searchWithAI(code, pickles)).toMatchObject([{ web: "maybe" }]);
   });
   it("fails, instead of finding nothing, when it was cut short", async () => {
     replies({ stop: "max_tokens", content: [] });

@@ -30,7 +30,7 @@ const KEEP_FOUND = 30 * DAY;
 const KEEP_FOUND_ON_WEB = 180 * DAY; // Finding these again costs a search.
 const KEEP_MISSING = 30 * DAY; // A miss costs up to four searches.
 /** Raise this when the search improves, so that products it missed or got wrong are looked up again. */
-export const SEARCH_VERSION = 8;
+export const SEARCH_VERSION = 9;
 
 export class SourcesUnavailable extends Error {}
 
@@ -115,7 +115,8 @@ export async function lookup(barcode: string, { rules, sources, web, ai, deep, s
     return null;
   });
   // Forget what an older version of the web search found or missed. Food database results stay valid.
-  if (saved && saved.version < SEARCH_VERSION && onlyWeb(saved.results)) saved = null;
+  // So does what the AI search found, because that was paid for.
+  if (saved && saved.version < SEARCH_VERSION && onlyWeb(saved.results) && !saved.results.some((result) => result.ai && enough(result))) saved = null;
   if (saved) {
     const withIngredients = saved.results.filter(enough);
     const keep = withIngredients.length === 0 ? KEEP_MISSING

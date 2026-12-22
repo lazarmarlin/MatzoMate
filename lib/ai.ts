@@ -1,6 +1,6 @@
 import Anthropic from "@anthropic-ai/sdk";
-import { completeList, findIngredients, hasBarcode, isCatalog, isRecipe, urlHasBarcode } from "./page";
-import { hasBrand, type Name } from "./product-name";
+import { completeList, findIngredients, hasBarcode, isCatalog, isRecipe, productTitle, urlHasBarcode } from "./page";
+import { hasBrand, isSpecific, sameProduct, type Name } from "./product-name";
 import type { SourceResult } from "./sources";
 
 const MODEL = process.env.AI_MODEL || "claude-haiku-5-5";
@@ -95,7 +95,9 @@ function verified(reported: Reported[], opened: Opened[], barcode: string, known
     const ingredients = whole && letters(whole).includes(letters(copied)) ? whole : copied;
     if (isRecipe(page.url, page.title, ingredients)) return [];
     const rightBrand = !known?.brand || hasBrand(known.brand, `${page.title} ${page.url.replace(/[^a-z\d]+/gi, " ")}`);
-    const sure = report.same_product && identified && rightBrand && !isCatalog(page.text);
+    // The AI can be too careful. The rule of the normal web search is enough too.
+    const sameName = known !== null && isSpecific(known.name) && sameProduct(known, productTitle(page.title) ?? "", page.url, page.text);
+    const sure = (report.same_product || sameName) && identified && rightBrand && !isCatalog(page.text);
     return [{
       source: new URL(page.url).hostname.replace(/^www\./, ""),
       url: page.url,
@@ -135,17 +137,18 @@ export async function searchWithAI(barcode: string, known: Name | null): Promise
     used.cached += response.usage.cache_read_input_tokens ?? 0;
     used.output += response.usage.output_tokens;
     used.searches += response.usage.server_tool_use?.web_search_requests ?? 0;
-    if (response.stop_reason === "pause_turn") {
+    const report = response.content.find((block) => block.type === "tool_use" && block.name === "report");
+    if (response.stop_reason === "pause_turn" || (response.stop_reason === "end_turn" && !report)) {
       messages.push({ role: "assistant", content: response.content });
+      // It answered in words instead.
+      if (response.stop_reason === "end_turn") messages.push({ role: "user", content: "Now call report with the pages you opened." });
       continue;
     }
 
-    const report = response.content.find((block) => block.type === "tool_use" && block.name === "report");
     const opened = openedPages(content);
     // Shows in the server log what a search cost and why it found nothing.
     console.log("AI search", JSON.stringify({ barcode, model: MODEL, stop: response.stop_reason, used, opened: opened.map(({ url }) => url), report }));
     if (response.stop_reason !== "tool_use" || report?.type !== "tool_use") {
-      if (response.stop_reason === "end_turn") return []; // It gave up in words.
       throw new Error(`AI search stopped: ${response.stop_reason}`);
     }
     const { pages } = report.input as { pages?: unknown };
