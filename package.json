@@ -11,7 +11,8 @@
     "build": "npm run vendor && next build",
     "start": "next start",
     "test": "vitest run",
-    "typecheck": "next typegen && tsc --noEmit"
+    "typecheck": "next typegen && tsc --noEmit",
+    "texting": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON texting/main.ts"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "1.24.0",
