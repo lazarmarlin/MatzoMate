@@ -4,7 +4,7 @@ import { searchName, titleMatches } from "../lib/product-name";
 import { parseList } from "../lib/list";
 import { lookup, SEARCH_VERSION, SourcesUnavailable } from "../lib/lookup";
 import type { Saved, Store } from "../lib/store";
-import { searchWeb } from "../lib/web";
+import { searchByName, searchWeb } from "../lib/web";
 
 const code = "0077544826007";
 const rules = parseList("[chametz]\nwheat");
@@ -88,6 +88,14 @@ describe("searching the web", () => {
     const found = await searchWeb(code, null);
     expect(found.map((result) => result.source)).toEqual(["a.com", "b.com"]);
     expect(found[0]).toMatchObject({ web: "name", ingredients: "Water, sugar, barley malt, hops, natural ginger flavor." });
+  });
+  it("offers products that have every typed word, closest first", async () => {
+    const shop = (site: string, title: string, raw_content = "Ingredients: wheat, salt") => ({ url: `https://${site}/a`, title, raw_content });
+    vi.spyOn(globalThis, "fetch").mockResolvedValueOnce(new Response(JSON.stringify({ results: [
+      shop("a.com", "Osem Bissli Smokey Party Bag"), shop("b.com", "Osem Bissli Smokey"), shop("b.com", "Osem Bissli Smokey"),
+      shop("c.com", "Osem Bissli Onion"), shop("d.com", "Osem Smokey Bissli", "Tasty."),
+    ] })));
+    expect(await searchByName("bissli smokey")).toMatchObject([{ source: "b.com", ingredients: "wheat, salt" }, { source: "a.com" }]);
   });
   it("tells flavors apart", () => {
     const name = "Osem Bissli Smokey Flavored Wheat Snacks";

@@ -3,14 +3,17 @@
 import { useState } from "react";
 import type { CheckResult } from "@/lib/lookup";
 import type { Flag, Status } from "@/lib/verdict";
+import type { NameMatch } from "@/lib/web";
 import { LabelForm } from "./label-form";
+import { NameForm } from "./name-form";
 
 export interface Scan {
   id: string;
   barcode: string | null;
   state: "checking" | "done" | "unavailable";
   result?: CheckResult;
-  fromLabel?: boolean;
+  /** Set when the person entered the label, or picked the product by name. */
+  from?: "label" | "pick";
 }
 
 export const VERDICT: Record<Status, string> = {
@@ -27,13 +30,15 @@ const FLAG: Record<Flag, string> = {
 };
 const ORDER: Flag[] = ["chametz", "trace", "check", "kitniyot"];
 
-export function ResultCard({ scan, onLabel, onClearLabel, onRetry }: {
+export function ResultCard({ scan, onLabel, onClearLabel, onPick, onClearPick, onRetry }: {
   scan: Scan;
   onLabel: (text: string) => Promise<void>;
   onClearLabel: () => void;
+  onPick: (match: NameMatch) => void;
+  onClearPick: () => void;
   onRetry: () => void;
 }) {
-  const [editing, setEditing] = useState(false);
+  const [editing, setEditing] = useState<"label" | "name" | null>(null);
   const { result } = scan;
   const status = scan.state === "done" && result ? result.status : null;
   const title = result?.name ?? (scan.barcode ? "Unnamed product" : "Label");
@@ -78,20 +83,28 @@ export function ResultCard({ scan, onLabel, onClearLabel, onRetry }: {
         </details>
       )}
 
-      {editing ? (
-        <LabelForm onCancel={() => setEditing(false)} onSubmit={async (text) => { await onLabel(text); setEditing(false); }} />
+      {editing === "label" ? (
+        <LabelForm onCancel={() => setEditing(null)} onSubmit={async (text) => { await onLabel(text); setEditing(null); }} />
+      ) : editing === "name" ? (
+        <NameForm onCancel={() => setEditing(null)} onPick={(match) => { onPick(match); setEditing(null); }} />
       ) : scan.state !== "checking" && (
         <div className="row">
           {scan.state === "unavailable" && <button onClick={onRetry}>Try again</button>}
-          <button className={status === "unknown" ? "" : "quiet"} onClick={() => setEditing(true)}>
+          <button className={status === "unknown" ? "" : "quiet"} onClick={() => setEditing("label")}>
             {status === "unknown" || scan.state === "unavailable" ? "Check the label" : "Label says something else"}
           </button>
-          {scan.fromLabel && scan.barcode && <button className="quiet" onClick={onClearLabel}>Remove my label</button>}
+          {status === "unknown" && scan.barcode && !scan.from && (
+            <button className="quiet" onClick={() => setEditing("name")}>Search by name</button>
+          )}
+          {scan.from === "pick" && <button className="quiet" onClick={onClearPick}>Wrong product</button>}
+          {scan.from === "label" && scan.barcode && <button className="quiet" onClick={onClearLabel}>Remove my label</button>}
         </div>
       )}
 
-      {scan.fromLabel ? (
+      {scan.from === "label" ? (
         <p className="source">From the label you entered. It is kept on this device.</p>
+      ) : scan.from === "pick" && result?.url ? (
+        <p className="source">You picked this product by name, from <a href={result.url} target="_blank" rel="noreferrer">{result.source}</a>. Compare the ingredients with the package. Your choice is kept on this device.</p>
       ) : result?.web && result.url ? (
         <p className="source">{result.web === "name" ? "Matched by name, not barcode, on" : "Found by web search on"} <a href={result.url} target="_blank" rel="noreferrer">{result.source}</a>. {result.web === "name" ? "Make sure it is the same product and flavor, and compare" : "Web pages can be wrong or out of date, so compare"} the ingredients with the package.</p>
       ) : result?.url && (

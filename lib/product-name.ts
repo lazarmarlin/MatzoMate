@@ -11,6 +11,12 @@ function words(text: string): Set<string> {
   return new Set((plain.match(/[a-z]{3,}/g) ?? []).map((word) => word.replace(/(?<=[a-z]{3})s$/, "")).filter((word) => !GENERIC.has(word)));
 }
 
+// Comparing with the joined words too, because "Vitamalt" and "Vita Malt" are the same.
+function lacks(from: Set<string>, other: Set<string>): string[] {
+  const joined = [...other].join("");
+  return [...from].filter((word) => !other.has(word) && !(word.length >= 4 && joined.includes(word)));
+}
+
 /**
  * True when a page title describes the same product as the name. The title may lack up to a third of the
  * name's telling words, but may not add any, because an added word is often another flavor: "Osem Smokey
@@ -20,12 +26,15 @@ export function titleMatches(title: string, name: string): boolean {
   const inTitle = words(title);
   const inName = words(name);
   if (inName.size < 2) return false;
-  // Comparing with the joined words too, because "Vitamalt" and "Vita Malt" are the same.
-  const lacks = (from: Set<string>, other: Set<string>) => {
-    const joined = [...other].join("");
-    return [...from].filter((word) => !other.has(word) && !(word.length >= 4 && joined.includes(word)));
-  };
   return lacks(inName, inTitle).length <= inName.size / 3 && lacks(inTitle, inName).length === 0;
+}
+
+export const hasTellingWord = (name: string) => words(name).size > 0;
+
+/** How many words a title adds to a typed name, or null when it lacks one of the name's words. */
+export function extraWords(title: string, typed: string): number | null {
+  const [inTitle, inTyped] = [words(title), words(typed)];
+  return lacks(inTyped, inTitle).length > 0 ? null : lacks(inTitle, inTyped).length;
 }
 
 /** The name to search for, or null when it says no more than the brand, as in "Soda" by "Rocky Mountain Soda". */

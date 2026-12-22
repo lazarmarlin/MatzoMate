@@ -1,4 +1,5 @@
 import type { Status } from "./verdict";
+import type { FoundByName } from "./web";
 
 export interface HistoryEntry {
   barcode: string;
@@ -8,6 +9,7 @@ export interface HistoryEntry {
 
 const KEY = "matzomate.history";
 const LABELS = "matzomate.labels";
+const PICKS = "matzomate.picks";
 const LIMIT = 30;
 
 function read<T>(key: string, fallback: T): T {
@@ -45,4 +47,14 @@ export function saveLabel(barcode: string, text: string | null) {
   if (text === null) delete labels[barcode];
   else labels[barcode] = text;
   write(LABELS, labels);
+}
+
+/** The product that the person picked by name for a barcode nobody has. It stays on this device. */
+export const getPick = (barcode: string): FoundByName | null => read<Record<string, FoundByName>>(PICKS, {})[barcode] ?? null;
+
+export function savePick(barcode: string, pick: FoundByName | null) {
+  const picks = read<Record<string, FoundByName>>(PICKS, {});
+  if (pick === null) delete picks[barcode];
+  else picks[barcode] = pick;
+  write(PICKS, picks);
 }

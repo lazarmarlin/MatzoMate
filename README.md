@@ -41,4 +41,5 @@ All three are optional. Set them in Vercel, or in `.env.local` on your computer.
 2. The server asks Open Food Facts and USDA FoodData Central at the same time and accepts only an exact barcode match.
 3. The ingredients are compared with the list. If the two sources disagree, the one that found chametz wins.
 4. If neither database has the ingredients, the server searches the web. It gets the product's name from UPCitemdb first. A page that shows the same barcode and one complete ingredient list is enough. Most shops don't show the barcode, so otherwise it matches pages by product name, and the result says so. A short name needs two sites with a similar list.
-5. If nothing has the ingredients, you can photograph or type the label. Photos are read on the device and never uploaded.
+5. If nothing has the ingredients, you can search by product name and pick the right product. Your choice stays on the device, because a wrong one would mislead everyone else.
+6. You can also photograph or type the label. Photos are read on the device and never uploaded.

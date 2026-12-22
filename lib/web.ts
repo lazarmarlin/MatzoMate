@@ -1,9 +1,11 @@
 import { findIngredients, hasBarcode, isCatalog, productTitle, urlHasBarcode } from "./page";
-import { isSpecific, nameFromBarcode, similarLists, titleMatches } from "./product-name";
+import { extraWords, isSpecific, nameFromBarcode, similarLists, titleMatches } from "./product-name";
 import type { SourceResult } from "./sources";
+import type { Verdict } from "./verdict";
 
 const TIMEOUT_MS = 15_000;
 const MAX_PAGES = 4;
+const MAX_MATCHES = 6;
 
 export interface Page {
   url: string;
@@ -81,4 +83,28 @@ export async function searchWeb(barcode: string, knownName: string | null): Prom
   return knownName ? [] : [{ source: "web search", url: "", name, brand: null, ingredients: null, web: "name" }];
 }
 
+export interface FoundByName {
+  name: string;
+  source: string;
+  url: string;
+  ingredients: string;
+}
+export interface NameMatch extends FoundByName {
+  verdict: Verdict;
+}
+
+/** Finds products whose title has every word the person typed, closest first. The person picks the right one. */
+export async function searchByName(typed: string): Promise<FoundByName[]> {
+  const found = (await search(`${typed} ingredients`)).flatMap((page) => {
+    const extra = extraWords(productTitle(page.title) ?? "", typed);
+    if (extra === null) return [];
+    return read(page, "name").map(({ name, source, url, ingredients }) =>
+      ({ extra, match: { name: name!, source, url, ingredients: ingredients! } }));
+  });
+  return found.sort((a, b) => a.extra - b.extra).map(({ match }) => match)
+    .filter((match, index, all) => all.findIndex((other) => other.url === match.url) === index)
+    .slice(0, MAX_MATCHES);
+}
+
+export const nameSearch = process.env.TAVILY_API_KEY ? searchByName : null;
 export const webSearch = process.env.TAVILY_API_KEY ? searchWeb : null;

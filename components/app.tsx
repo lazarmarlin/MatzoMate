@@ -2,9 +2,10 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { normalizeBarcode } from "@/lib/barcode";
-import { clearHistory, getHistory, getLabel, remember, saveLabel, type HistoryEntry } from "@/lib/history";
+import { clearHistory, getHistory, getLabel, getPick, remember, saveLabel, savePick, type HistoryEntry } from "@/lib/history";
 import type { CheckResult } from "@/lib/lookup";
 import type { Status, Verdict } from "@/lib/verdict";
+import type { FoundByName, NameMatch } from "@/lib/web";
 import { LabelForm } from "./label-form";
 import { ResultCard, VERDICT, type Scan } from "./result-card";
 import { Scanner } from "./scanner";
@@ -24,6 +25,9 @@ async function checkLabel(text: string): Promise<Verdict> {
   if (!response.ok) throw new Error(`Label check answered ${response.status}`);
   return response.json();
 }
+
+const picked = (barcode: string, { name, source, url }: FoundByName, verdict: Verdict): CheckResult =>
+  ({ barcode, name, brand: null, source, url, web: "name", ...verdict });
 
 export function App({ listSize }: { listSize: number }) {
   const [scans, setScans] = useState<Scan[]>([]);
@@ -57,8 +61,8 @@ export function App({ listSize }: { listSize: number }) {
       : [scan, ...all]);
   }, []);
 
-  const finish = useCallback((scan: Scan, result: CheckResult, fromLabel: boolean) => {
-    put({ ...scan, state: "done", result, fromLabel });
+  const finish = useCallback((scan: Scan, result: CheckResult, from?: Scan["from"]) => {
+    put({ ...scan, state: "done", result, from });
     announce(result.name, result.status);
     if (result.barcode) {
       setHistory(remember({ barcode: result.barcode, name: result.name ?? "Unnamed product", status: result.status }));
@@ -82,8 +86,13 @@ export function App({ listSize }: { listSize: number }) {
       const label = getLabel(barcode);
       if (label) {
         const verdict = await checkLabel(label);
-        finish(scan, { barcode, name: found?.name ?? null, brand: found?.brand ?? null, source: null, url: null, web: null, ...verdict }, true);
-      } else if (found) finish(scan, found, false);
+        finish(scan, { barcode, name: found?.name ?? null, brand: found?.brand ?? null, source: null, url: null, web: null, ...verdict }, "label");
+        return true;
+      }
+      // A choice made by name is only for products that nobody has.
+      const pick = found?.status === "unknown" ? getPick(barcode) : null;
+      if (pick) finish(scan, picked(barcode, pick, await checkLabel(pick.ingredients)), "pick");
+      else if (found) finish(scan, found);
       else put({ ...scan, state: "unavailable" });
     } catch {
       put({ ...scan, state: "unavailable" });
@@ -97,7 +106,12 @@ export function App({ listSize }: { listSize: number }) {
     const verdict = await checkLabel(text);
     if (scan.barcode) saveLabel(scan.barcode, text);
     const { barcode, result } = scan;
-    finish(scan, { barcode, name: result?.name ?? null, brand: result?.brand ?? null, source: null, url: null, web: null, ...verdict }, true);
+    finish(scan, { barcode, name: result?.name ?? null, brand: result?.brand ?? null, source: null, url: null, web: null, ...verdict }, "label");
+  }, [finish]);
+
+  const pick = useCallback((scan: Scan, { verdict, ...match }: NameMatch) => {
+    savePick(scan.barcode!, match);
+    finish(scan, picked(scan.barcode!, match, verdict), "pick");
   }, [finish]);
 
   return (
@@ -133,6 +147,8 @@ export function App({ listSize }: { listSize: number }) {
       <section aria-label="Results" aria-live="polite">
         {scans.map((scan) => (
           <ResultCard key={scan.id} scan={scan} onLabel={(text) => label(scan, text)}
+            onPick={(match) => pick(scan, match)}
+            onClearPick={() => { savePick(scan.barcode!, null); check(scan.barcode!); }}
             onRetry={() => check(scan.barcode!)}
             onClearLabel={() => { saveLabel(scan.barcode!, null); check(scan.barcode!); }} />
         ))}
