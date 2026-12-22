@@ -82,32 +82,41 @@ function close(pages: Page[], known: Name): SourceResult[] {
  */
 export async function searchWeb(barcode: string, listed: Name | null): Promise<SourceResult[]> {
   const code = barcode.length === 13 && barcode.startsWith("0") ? barcode.slice(1) : barcode;
-  let known = listed;
-  // A name such as "Malt Beverage" fits too many products, so ask for a better one.
-  if (!known || !isTelling(known.name)) {
-    const better = await nameFromBarcode(barcode).catch((error) => {
-      console.error("Name lookup failed", error);
-      if (!known) throw error; // Without a name nothing can be found, so this isn't a real "not found".
-      return null;
-    });
-    known = better ?? known;
-  }
+  const lookUpName = () => nameFromBarcode(barcode).catch((error) => {
+    if (!listed) throw error; // Without a name nothing can be found, so this isn't a real "not found".
+    console.error("Name lookup failed", error);
+    return null;
+  });
+  // A name such as "Malt Beverage" fits too many products, so ask for a better one first.
+  const vague = !listed || !isTelling(listed.name);
+  const better = vague ? await lookUpName() : null;
+  let known = better ?? listed;
   if (!known) return []; // Searching the web for a bare number finds only unrelated pages.
 
-  const pages: Page[] = [];
-  const searches = [
-    () => search(`${known.name} ingredients ${code}`),
-    () => search(known.name, { include_domains: INGREDIENT_SITES }),
-  ];
-  for (const run of searches) {
-    pages.push(...(await run()));
-    const exact = pages.filter((page) => showsBarcode(page, barcode)).flatMap((page) => read(page, "barcode"));
-    const found = exact.length > 0 ? exact : agreeing(pages, known);
-    if (found.length > 0) return found.slice(0, MAX_PAGES).map((result) => ({ ...result, name: known.name }));
+  const suggestions: SourceResult[] = [];
+  for (let round = 0; round < 2; round++) {
+    const { name } = known;
+    const pages: Page[] = [];
+    const searches = [
+      () => search(`${name} ingredients ${code}`),
+      () => search(name, { include_domains: INGREDIENT_SITES }),
+    ];
+    for (const run of searches) {
+      pages.push(...(await run()));
+      const exact = pages.filter((page) => showsBarcode(page, barcode)).flatMap((page) => read(page, "barcode"));
+      const found = exact.length > 0 ? exact : agreeing(pages, known);
+      if (found.length > 0) return found.slice(0, MAX_PAGES).map((result) => ({ ...result, name }));
+    }
+    if (isTelling(name)) suggestions.push(...close(pages, known)); // Not sure enough to decide, so the person picks.
+
+    // Another source may know the product by a fuller name.
+    const other: Name | null = vague || round > 0 ? null : await lookUpName();
+    if (!other || isExact(other.name, name)) break;
+    known = other;
   }
   return [
     ...(listed ? [] : [{ source: "web search", url: "", name: known.name, brand: null, ingredients: null, web: "name" as const }]),
-    ...(isTelling(known.name) ? close(pages, known) : []), // Not sure enough to decide, so the person picks.
+    ...suggestions.filter((one, index) => suggestions.findIndex((other) => other.url === one.url) === index).slice(0, MAX_MATCHES),
   ];
 }
 

@@ -26,9 +26,9 @@ type WebSearch = (barcode: string, known: Name | null) => Promise<SourceResult[]
 const DAY = 86_400_000;
 const KEEP_FOUND = 30 * DAY;
 const KEEP_FOUND_ON_WEB = 180 * DAY; // Finding these again costs a search.
-const KEEP_MISSING = 7 * DAY;
+const KEEP_MISSING = 30 * DAY; // A miss costs up to four searches.
 /** Raise this when the search improves, so that products it missed or got wrong are looked up again. */
-export const SEARCH_VERSION = 6;
+export const SEARCH_VERSION = 7;
 
 export class SourcesUnavailable extends Error {}
 

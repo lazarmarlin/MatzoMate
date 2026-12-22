@@ -128,7 +128,19 @@ describe("searching the web", () => {
     const expected = { status: "unknown", name: "Apricot Kiffles", searched: true, matches: [{ url: "https://www.wegmans.com/a", verdict: { status: "chametz" } }] };
     expect(await lookup(code, options)).toMatchObject(expected);
     expect(await lookup(code, options)).toMatchObject({ ...expected, saved: true });
-    expect(fetch).toHaveBeenCalledTimes(2); // Two searches for the first person, none for the next.
+    expect(fetch).toHaveBeenCalledTimes(3); // Two searches and a name lookup for the first person, none for the next.
+  });
+  it("tries the other source's name when the listed one finds nothing", async () => {
+    const fetch = vi.spyOn(globalThis, "fetch");
+    const bar = { url: "https://a.example/a", title: "Paskesz Soft Crunch Chocolate Drizzle Granola Bars", raw_content: "Ingredients: oats, sugar" };
+    for (const body of [{ results: [] }, { results: [] }, { items: [{ title: "Paskesz - Soft Crunch Chocolate Drizzle Granola Bars" }] }, { results: [bar] }]) {
+      fetch.mockResolvedValueOnce(new Response(JSON.stringify(body)));
+    }
+    expect(await searchWeb(code, { name: "Paskesz Soft crunch", brand: "Paskesz" })).toMatchObject([{ web: "name", ingredients: "oats, sugar" }]);
+  });
+  it("doesn't call a product missing when the name lookup fails", async () => {
+    vi.spyOn(globalThis, "fetch").mockResolvedValueOnce(new Response("", { status: 429 }));
+    await expect(searchWeb(code, null)).rejects.toThrow("429");
   });
   it("accepts a short name with its brand from one site", async () => {
     const shop = { url: "https://a.example/a", title: "Paskesz Marshmallows, 8 oz | A", raw_content: "Ingredients: corn syrup, sugar" };
