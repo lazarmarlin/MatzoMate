@@ -16,7 +16,6 @@
   "dependencies": {
     "@neondatabase/serverless": "1.2.2",
     "@tesseract.js-data/eng": "1.0.0",
-    "barcode-detector": "3.2.6",
     "next": "16.5.3",
     "react": "19.3.1",
     "react-dom": "19.3.1",

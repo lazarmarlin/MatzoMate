@@ -37,7 +37,7 @@ All three are optional. Set them in Vercel, or in `.env.local` on your computer.
 
 ## How it works
 
-1. The browser reads the barcode. Browsers without a barcode reader, such as Safari on iPhones, use a bundled one.
+1. The browser reads the barcode with its own reader, if it has one, and a bundled one. Two frames must agree, because a blurry one can give a wrong number.
 2. The server asks Open Food Facts and USDA FoodData Central at the same time and accepts only an exact barcode match.
 3. The ingredients are compared with the list. If the two sources disagree, the one that found chametz wins.
 4. If neither database has the ingredients, the server searches the web. It gets the product's name from UPCitemdb first. A page that shows the same barcode and one complete ingredient list is enough. Most shops don't show the barcode, so otherwise it matches pages by product name, and the result says so. A short name needs two sites with a similar list. Products that are only close are offered for you to pick from.
