@@ -77,7 +77,10 @@ export async function lookup(
   // The web search costs money and is less certain, so it runs only when the databases fall short.
   if (web && !results.some((result) => result.ingredients)) {
     try {
-      results.push(...(await web(barcode, results.find((result) => result.name)?.name ?? null)));
+      const known = results.find((result) => result.name);
+      const name = known?.name && known.brand && !known.name.toLowerCase().includes(known.brand.toLowerCase())
+        ? `${known.brand} ${known.name}` : known?.name ?? null;
+      results.push(...(await web(barcode, name)));
     } catch (error) {
       failed++;
       console.error("Web search failed", error);

@@ -12,7 +12,7 @@ export interface Page {
   raw_content?: string | null;
 }
 
-async function search(query: string): Promise<Page[]> {
+export async function search(query: string): Promise<Page[]> {
   // Each search costs one Tavily credit.
   const response = await fetch("https://api.tavily.com/search", {
     method: "POST",
@@ -43,7 +43,7 @@ function read(page: Page, match: "barcode" | "name"): SourceResult[] {
 
 /** Pages without the barcode count only when a second site has the same product name and a similar list. */
 function agreeing(pages: Page[], name: string): SourceResult[] {
-  const results = pages.filter((page) => titleMatches(page.title, name)).flatMap((page) => read(page, "name"));
+  const results = pages.filter((page) => titleMatches(productTitle(page.title) ?? "", name)).flatMap((page) => read(page, "name"));
   return results.filter((result) =>
     results.some((other) => other.source !== result.source && similarLists(result.ingredients!, other.ingredients!)));
 }
@@ -53,12 +53,11 @@ function agreeing(pages: Page[], name: string): SourceResult[] {
  * Many shops don't show it, so otherwise two sites have to agree on the name and the ingredients.
  */
 export async function searchWeb(barcode: string, knownName: string | null): Promise<SourceResult[]> {
-  const listed = await nameFromBarcode(barcode).catch((error) => {
+  const code = barcode.length === 13 && barcode.startsWith("0") ? barcode.slice(1) : barcode;
+  let name = knownName ?? (await nameFromBarcode(barcode).catch((error) => {
     console.error("Name lookup failed", error);
     return null;
-  });
-  const code = barcode.length === 13 && barcode.startsWith("0") ? barcode.slice(1) : barcode;
-  let name = listed ?? knownName;
+  }));
 
   const pages = await search(name ? `${name} ingredients ${code}` : `UPC ${code} ingredients`);
   const confirmed = (from: Page[]) =>

@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { findIngredients, hasBarcode, isCatalog, productTitle, urlHasBarcode } from "../lib/page";
+import { titleMatches } from "../lib/product-name";
 import { parseList } from "../lib/list";
 import { lookup, SEARCH_VERSION, SourcesUnavailable } from "../lib/lookup";
 import type { Saved, Store } from "../lib/store";
@@ -85,6 +86,13 @@ describe("searching the web", () => {
     const found = await searchWeb(code, null);
     expect(found.map((result) => result.source)).toEqual(["a.com", "b.com"]);
     expect(found[0]).toMatchObject({ web: "name", ingredients: "Water, sugar, barley malt, hops, natural ginger flavor." });
+  });
+  it("tells flavors apart", () => {
+    const name = "Osem Bissli Smokey Flavored Wheat Snacks";
+    expect(titleMatches("Osem Smokey Bissli", name)).toBe(true);
+    expect(titleMatches("Osem Bissli Onion Flavored Wheat Snacks", name)).toBe(false);
+    expect(titleMatches("Osem Bissli", name)).toBe(false);
+    expect(titleMatches("Soda", "Soda")).toBe(false);
   });
   it("looks up missed products again after the search improves", async () => {
     const store: Store = { get: async () => ({ results: [], savedAt: new Date(), version: SEARCH_VERSION - 1 }), put: async () => {} };

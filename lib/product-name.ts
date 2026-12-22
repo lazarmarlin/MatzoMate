@@ -10,13 +10,22 @@ function words(text: string): Set<string> {
   return new Set((plain.match(/[a-z]{3,}/g) ?? []).map((word) => word.replace(/(?<=[a-z]{3})s$/, "")).filter((word) => !GENERIC.has(word)));
 }
 
-/** True when a page title has every telling word of the name. Names with fewer than two such words match nothing. */
+/**
+ * True when a page title describes the same product as the name. The title must have every telling word
+ * of the name. It may lack up to a third of them if it adds none of its own: "Osem Smokey Bissli" fits
+ * "Osem Bissli Smokey Wheat Snacks", but "Osem Bissli Onion Wheat Snacks" is another flavor.
+ */
 export function titleMatches(title: string, name: string): boolean {
-  const joined = [...words(title)].join("");
-  const needed = [...words(name)];
-  const present = words(title);
-  // "Vitamalt" and "Vita Malt" are the same words.
-  return needed.length >= 2 && needed.every((word) => present.has(word) || (word.length >= 4 && joined.includes(word)));
+  const inTitle = words(title);
+  const inName = words(name);
+  if (inName.size < 2) return false;
+  // Comparing with the joined words too, because "Vitamalt" and "Vita Malt" are the same.
+  const lacks = (from: Set<string>, other: Set<string>) => {
+    const joined = [...other].join("");
+    return [...from].filter((word) => !other.has(word) && !(word.length >= 4 && joined.includes(word)));
+  };
+  const missing = lacks(inName, inTitle).length;
+  return missing === 0 || (missing <= inName.size / 3 && lacks(inTitle, inName).length === 0);
 }
 
 /** Shares most of its ingredients with the other list, so both probably describe the same product. */
