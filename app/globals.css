@@ -76,4 +76,4 @@ footer { margin-top: 12px; }
 .name-form { display: grid; gap: 10px; }
 .name-form input { background: var(--bg); }
 .matches { list-style: none; padding: 0; display: grid; gap: 8px; }
-.matches button { width: 100%; min-height: 56px; padding: 8px 14px; display: grid; justify-items: start; gap: 2px; font-weight: 500; text-align: left; overflow-wrap: anywhere; }
+.matches button { width: 100%; min-height: 56px; padding: 8px 14px; display: grid; justify-content: start; justify-items: start; gap: 2px; font-weight: 500; text-align: left; overflow-wrap: anywhere; }

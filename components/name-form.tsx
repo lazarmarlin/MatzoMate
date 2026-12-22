@@ -16,11 +16,7 @@ export function NameForm({ onPick, onCancel }: { onPick: (match: NameMatch) => v
     setProblem(null);
     setMatches(null);
     try {
-      const response = await fetch("/api/name", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ name }),
-      });
+      const response = await fetch(`/api/name?q=${encodeURIComponent(name)}`);
       if (response.status === 400) setProblem("Type the brand and the product in English letters.");
       else if (!response.ok) throw new Error(`Name search answered ${response.status}`);
       else setMatches(((await response.json()) as { matches: NameMatch[] }).matches);

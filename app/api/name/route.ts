@@ -11,9 +11,8 @@ const MAX_LENGTH = 120;
  * Finds products that fit a name the person typed. They pick the right one themselves.
  * Nothing is saved for others, because a wrong name would give everyone the wrong ingredients.
  */
-export async function POST(request: Request) {
-  const body = (await request.json().catch(() => null)) as { name?: unknown } | null;
-  const name = typeof body?.name === "string" ? body.name.trim() : "";
+export async function GET(request: Request) {
+  const name = (new URL(request.url).searchParams.get("q") ?? "").trim();
   if (name.length > MAX_LENGTH || !hasTellingWord(name)) return Response.json({ error: "invalid_name" }, { status: 400 });
   if (!nameSearch) return Response.json({ error: "search_unavailable" }, { status: 503 });
   try {
