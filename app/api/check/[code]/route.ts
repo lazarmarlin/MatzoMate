@@ -13,9 +13,13 @@ export async function GET(request: Request, { params }: { params: Promise<{ code
   if (!barcode) return Response.json({ error: "invalid_barcode" }, { status: 400 });
   const deep = new URL(request.url).searchParams.has("deep");
   try {
-    return Response.json(await lookup(barcode, { rules, sources: [openFoodFacts, usda], web: webSearch, ai: aiSearch, deep, store }));
+    const result = await lookup(barcode, { rules, sources: [openFoodFacts, usda], web: webSearch, ai: aiSearch, deep, store });
+    const { name, status, source, web, ai, saved } = result;
+    console.log("Check", JSON.stringify({ barcode, deep, name, status, source, web, ai, saved, matches: result.matches?.length }));
+    return Response.json(result);
   } catch (error) {
     if (error instanceof SourcesUnavailable) {
+      console.log("Check", JSON.stringify({ barcode, deep, status: "unavailable" }));
       return Response.json({ error: "sources_unavailable" }, { status: 503 });
     }
     throw error;

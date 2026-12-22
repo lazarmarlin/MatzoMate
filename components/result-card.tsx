@@ -65,10 +65,10 @@ export function ResultCard({ scan, onLabel, onClearLabel, onPick, onClearPick, o
       {status === "unknown" && (
         <>
           <p>{result?.url ? `${result.source} has this product, but not its ingredients in English.`
-            : result?.name ? "Neither food database has this product." : "No source knows this barcode. If you search by the product's name, the app can look for it on the web."}</p>
+            : result?.name ? "Neither food database has this product." : `No source knows this barcode${result?.ai === "done" ? ", and an AI search didn't find it either" : ""}. Search by name with the brand and product on the package, and the app will look for its ingredients.`}</p>
           {scan.deeper && <p>Now an AI is searching the web and reading pages. This can take a minute or two. You can scan other products meanwhile.</p>}
           {result?.ai === "failed" && <p>The AI search didn&apos;t work this time. You can try again.</p>}
-          {!scan.deeper && (result?.searched || result?.ai === "done") && (
+          {!scan.deeper && (result?.searched || (result?.ai === "done" && (result.name || result.matches))) && (
             <p>{result.matches ? "The search found similar products, but none that is surely this one. Is yours here? The brand and flavor have to match."
               : result.ai === "done" ? "An AI searched the web too, but found no page with the ingredients of this exact product."
               : "The web was searched too, but no page had the ingredients of this exact product."}</p>
@@ -97,7 +97,7 @@ export function ResultCard({ scan, onLabel, onClearLabel, onPick, onClearPick, o
       {editing === "label" ? (
         <LabelForm onCancel={() => setEditing(null)} onSubmit={async (text) => { await onLabel(text); setEditing(null); }} />
       ) : editing === "name" ? (
-        <NameForm start={[result?.brand, result?.name].filter(Boolean).join(" ")} onCancel={() => setEditing(null)} onPick={(match) => { onPick(match); setEditing(null); }} />
+        <NameForm barcode={scan.barcode!} start={[result?.brand, result?.name].filter(Boolean).join(" ")} onCancel={() => setEditing(null)} onPick={(match) => { onPick(match); setEditing(null); }} />
       ) : scan.state !== "checking" && (
         <div className="row">
           {(scan.state === "unavailable" || result?.ai === "failed") && <button onClick={onRetry}>Try again</button>}
