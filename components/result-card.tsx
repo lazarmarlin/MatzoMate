@@ -79,7 +79,7 @@ export function ResultCard({ scan, onLabel, onClearLabel, onPick, onClearPick, o
           {result?.matches && editing === null && (
             <MatchList matches={result.matches} onPick={onPick} />
           )}
-          <p>{result?.matches ? "If it isn't, check the label itself." : "Check the label itself."}</p>
+          <p>{result?.matches ? "If it isn't, check the ingredients on the label." : "Or check the ingredients on the label."}</p>
         </>
       )}
 
