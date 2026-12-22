@@ -10,6 +10,8 @@ export interface CheckResult extends Verdict {
   source: string | null;
   url: string | null;
   web: "barcode" | "name" | null;
+  /** True when this came from the shared database instead of a new search. */
+  saved?: boolean;
 }
 
 type Source = (barcode: string) => Promise<SourceResult | null>;
@@ -20,7 +22,7 @@ const KEEP_FOUND = 30 * DAY;
 const KEEP_FOUND_ON_WEB = 180 * DAY; // Finding these again costs a search.
 const KEEP_MISSING = 7 * DAY;
 /** Raise this when the search improves, so that products it missed are looked up again. */
-export const SEARCH_VERSION = 2;
+export const SEARCH_VERSION = 3;
 
 export class SourcesUnavailable extends Error {}
 
@@ -61,7 +63,7 @@ export async function lookup(
     const keep = withIngredients.length === 0 ? KEEP_MISSING
       : withIngredients.every((result) => result.web) ? KEEP_FOUND_ON_WEB : KEEP_FOUND;
     const outdated = withIngredients.length === 0 && saved.version < SEARCH_VERSION;
-    if (!outdated && Date.now() - saved.savedAt.getTime() < keep) return combine(barcode, saved.results, rules);
+    if (!outdated && Date.now() - saved.savedAt.getTime() < keep) return { ...combine(barcode, saved.results, rules), saved: true };
   }
 
   const settled = await Promise.allSettled(sources.map((source) => source(barcode)));

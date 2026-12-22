@@ -1,5 +1,5 @@
 import { findIngredients, hasBarcode, isCatalog, productTitle, urlHasBarcode } from "./page";
-import { nameFromBarcode, similarLists, titleMatches } from "./product-name";
+import { isSpecific, nameFromBarcode, similarLists, titleMatches } from "./product-name";
 import type { SourceResult } from "./sources";
 
 const TIMEOUT_MS = 15_000;
@@ -41,16 +41,17 @@ function read(page: Page, match: "barcode" | "name"): SourceResult[] {
   return [{ source, url: page.url, name: productTitle(page.title), brand: null, ingredients, web: match }];
 }
 
-/** Pages without the barcode count only when a second site has the same product name and a similar list. */
+/** Without the barcode, a page counts if the name is specific or if a second site has a similar list. */
 function agreeing(pages: Page[], name: string): SourceResult[] {
   const results = pages.filter((page) => titleMatches(productTitle(page.title) ?? "", name)).flatMap((page) => read(page, "name"));
+  if (isSpecific(name)) return results;
   return results.filter((result) =>
     results.some((other) => other.source !== result.source && similarLists(result.ingredients!, other.ingredients!)));
 }
 
 /**
  * Finds ingredients on the web. A page that shows the barcode is enough on its own.
- * Many shops don't show it, so otherwise two sites have to agree on the name and the ingredients.
+ * Many shops don't show it, so otherwise pages are matched by product name, and the result says so.
  */
 export async function searchWeb(barcode: string, knownName: string | null): Promise<SourceResult[]> {
   const code = barcode.length === 13 && barcode.startsWith("0") ? barcode.slice(1) : barcode;

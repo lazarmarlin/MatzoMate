@@ -74,14 +74,16 @@ describe("searching the web", () => {
     expect(await searchWeb(code, null)).toMatchObject([{ source: "shop.com", name: "Bissli", ingredients: "wheat, salt" }]);
     expect(fetch).toHaveBeenCalledTimes(3);
   });
-  it("accepts pages without the barcode only when two sites agree", async () => {
+  it("needs two sites for a short name, but not for a specific one", async () => {
     const shop = (site: string, title: string, list: string) =>
       ({ url: `https://${site}/a`, title, raw_content: `Ingredients\n${list}\nQuick links\nStore hours` });
     const a = shop("a.com", "Vita Malt Ginger – A", "Water, sugar, barley malt, hops, natural ginger flavor.");
     const b = shop("b.com", "Vitamalt Non-Alcoholic Malt Beverage, Ginger", "Water, Sugar, Barley malt, Hops, Ginger flavour");
     const classic = shop("c.com", "Vita Malt Classic", "Water, sugar, barley malt, hops");
+    answer("Vita Malt", [a]);
+    expect(await searchWeb(code, null)).toMatchObject([{ ingredients: null, name: "Vita Malt" }]);
     answer("Vita Malt Ginger", [a, classic]);
-    expect(await searchWeb(code, null)).toMatchObject([{ ingredients: null, name: "Vita Malt Ginger" }]);
+    expect((await searchWeb(code, null)).map((result) => result.source)).toEqual(["a.com"]);
     answer("Vita Malt Ginger", [a, b, classic]);
     const found = await searchWeb(code, null);
     expect(found.map((result) => result.source)).toEqual(["a.com", "b.com"]);
@@ -120,7 +122,7 @@ describe("searching the web", () => {
     const web = vi.fn(async () => [page]);
     const options = { rules, store, web, sources: [async () => null] };
     const first = await lookup(code, options);
-    expect(await lookup(code, options)).toEqual(first);
+    expect(await lookup(code, options)).toEqual({ ...first, saved: true });
     expect(first).toMatchObject({ status: "chametz", source: "shop.com" });
     expect(web).toHaveBeenCalledTimes(1);
 

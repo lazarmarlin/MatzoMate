@@ -2,7 +2,8 @@
 const GENERIC = new Set(
   `the and for with from pack packs count size bag box can cans bottle jar case each per oz ounce ounces fl gram grams kg
   lb lbs pound ml liter litre kosher food foods grocery product products brand snack snacks drink drinks beverage beverages
-  non alcoholic alcohol free flavor flavored flavour flavoured natural new shop store buy online delivery ingredients price`.split(/\s+/),
+  non alcoholic alcohol free flavor flavored flavour flavoured natural new shop store buy online delivery ingredients price
+  biere sans alcool avec boisson aux des les goût gout saveur`.split(/\s+/),
 );
 
 function words(text: string): Set<string> {
@@ -27,6 +28,9 @@ export function titleMatches(title: string, name: string): boolean {
   const missing = lacks(inName, inTitle).length;
   return missing === 0 || (missing <= inName.size / 3 && lacks(inTitle, inName).length === 0);
 }
+
+/** A name with this many telling words is specific enough to trust a single page. */
+export const isSpecific = (name: string) => words(name).size >= 3;
 
 /** Shares most of its ingredients with the other list, so both probably describe the same product. */
 export function similarLists(a: string, b: string): boolean {
