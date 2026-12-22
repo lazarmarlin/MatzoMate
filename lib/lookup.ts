@@ -9,13 +9,15 @@ export interface CheckResult extends Verdict {
   brand: string | null;
   source: string | null;
   url: string | null;
+  web: boolean;
 }
 
 type Source = (barcode: string) => Promise<SourceResult | null>;
+type WebSearch = (barcode: string, knownName: string | null) => Promise<SourceResult[]>;
 
 const DAY = 86_400_000;
 const KEEP_FOUND = 30 * DAY;
-const KEEP_MISSING = DAY;
+const KEEP_MISSING = 7 * DAY;
 
 export class SourcesUnavailable extends Error {}
 
@@ -31,14 +33,20 @@ export function combine(barcode: string, results: SourceResult[], rules: Rule[])
     name: best?.result.name ?? results.find((result) => result.name)?.name ?? null,
     brand: best?.result.brand ?? results.find((result) => result.brand)?.brand ?? null,
     source: best?.result.source ?? null,
-    url: best?.result.url ?? null,
+    url: best?.result.url || null,
+    web: best?.result.web ?? false,
     ...(best?.verdict ?? { status: "unknown", ingredients: [] }),
   };
 }
 
 export async function lookup(
   barcode: string,
-  { rules, sources, store }: { rules: Rule[]; sources: Source[]; store: Store | null },
+  { rules, sources, web, store }: {
+    rules: Rule[];
+    sources: Source[];
+    web?: WebSearch | null;
+    store: Store | null;
+  },
 ): Promise<CheckResult> {
   // A database problem must not stop a lookup.
   const saved = await store?.get(barcode).catch((error) => {
@@ -60,12 +68,23 @@ export async function lookup(
     } else if (outcome.value) results.push(outcome.value);
   }
 
-  if (failed > 0 && !results.some((result) => result.ingredients)) {
+  // The web search costs money and is less certain, so it runs only when the databases fall short.
+  if (web && !results.some((result) => result.ingredients)) {
+    try {
+      results.push(...(await web(barcode, results.find((result) => result.name)?.name ?? null)));
+    } catch (error) {
+      failed++;
+      console.error("Web search failed", error);
+    }
+  }
+
+  const complete = results.some((result) => result.ingredients);
+  if (failed > 0 && !complete) {
     if (saved) return combine(barcode, saved.results, rules); // Old data beats none.
     throw new SourcesUnavailable(); // "Not found" would be a guess here.
   }
-  // Save only complete answers, so that a source that was down gets asked again.
-  if (failed === 0) {
+  // Don't save "not found" while a source is down, so that it gets asked again.
+  if (complete || failed === 0) {
     await store?.put(barcode, results).catch((error) => console.error("Saving product failed", error));
   }
   return combine(barcode, results, rules);

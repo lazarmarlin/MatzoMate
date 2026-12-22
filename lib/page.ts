@@ -1,0 +1,73 @@
+/** Kroger's stores put the barcode without its last digit in the address of each product. */
+const KROGER_STORES =
+  /(?:^|\.)(?:kroger|ralphs|harristeeter|qfc|fredmeyer|smithsfoodanddrug|frysfood|kingsoopers|citymarket|dillons|marianos|picknsave|metromarket|food4less|foodsco|bakersplus|gerbes|jaycfoods|pay-less)\.com$/;
+
+const bareDigits = (barcode: string) => barcode.replace(/^0+/, "");
+
+/** True when the text has this exact barcode, with or without leading zeros, spaces or dashes. */
+export function hasBarcode(text: string, barcode: string): boolean {
+  const digits = [...bareDigits(barcode)].join("[ -]?");
+  return new RegExp(`(?<!\\d)(?:0[ -]?)*${digits}(?!\\d)`).test(text);
+}
+
+export function urlHasBarcode(address: string, barcode: string): boolean {
+  let url: URL;
+  try {
+    url = new URL(address);
+  } catch {
+    return false;
+  }
+  if (hasBarcode(url.pathname + url.search, barcode)) return true;
+  const withoutCheckDigit = barcode.slice(0, -1).padStart(13, "0");
+  return barcode.length === 13 && barcode.startsWith("0") && KROGER_STORES.test(url.hostname)
+    && url.pathname.split("/").includes(withoutCheckDigit);
+}
+
+/** A page with many barcodes is a catalog, where the ingredients may belong to another product. */
+export function isCatalog(text: string): boolean {
+  const labelled = text.matchAll(/\b(?:UPC|EAN|GTIN|barcode)\b[^\d\n]{0,12}(\d[\d -]{6,16}\d)/gi);
+  return new Set([...labelled].map((match) => bareDigits(match[1].replace(/\D/g, "")))).size > 3;
+}
+
+// What usually comes after the list on a product page.
+const AFTER_LIST =
+  /\s(?:nutrition(?:al)?\s+(?:facts|information|info)|directions|serving size|storage|how to (?:use|store|prepare)|preparation|distributed by|manufactured (?:by|for)|product (?:details|description|of)|country of origin|disclaimer|warnings?|reviews|allergen (?:info|information)|about this item|specifications)\b/i;
+const CUT_OFF = /(?:…|\.\.\.|\b(?:read|show|see|view) (?:more|all|full)\b.*)$/i;
+
+const isOpen = (text: string) =>
+  /[,;:(&]$/.test(text) || (text.match(/[([]/g) ?? []).length > (text.match(/[)\]]/g) ?? []).length;
+
+/**
+ * Finds the ingredient list on a product page. Returns null when there is none, when it looks
+ * cut short, or when the page has several different lists, because a guess could hide chametz.
+ */
+export function findIngredients(page: string): string | null {
+  const text = page.replace(/\r/g, "").replace(/[*#>`]+/g, "").replace(/[ \t\u00a0]+/g, " ");
+  const found: string[] = [];
+
+  for (const heading of text.matchAll(/(?:^|[\n.|!])[ ]*(?:(?:full|product|list of) )?ingredients?(?: list| statement)?[ ]*(?::|-|\n)\s*/gi)) {
+    const blocks = text.slice(heading.index + heading[0].length, heading.index + 6000).split(/\n\s*\n/);
+    let list = "";
+    // A list can run over several blocks. Stop at the first block that ends it.
+    for (const block of blocks) {
+      list = `${list} ${block}`.replace(/\s+/g, " ").trim();
+      if (!isOpen(list)) break;
+    }
+    const end = ` ${list}`.search(AFTER_LIST);
+    if (end >= 0) list = ` ${list}`.slice(0, end).trim();
+    if (CUT_OFF.test(list) || isOpen(list)) return null;
+
+    const items = list.split(/[,;]/);
+    const looksLikeList = items.length >= 2 && list.length / items.length < 60 && !/\b(?:you|your|our|we)\b/i.test(list);
+    if (looksLikeList) found.push(list);
+  }
+
+  const key = (list: string) => list.toLowerCase().replace(/[^\p{L}\d]/gu, "");
+  const longest = found.sort((a, b) => b.length - a.length)[0];
+  if (!longest) return null;
+  return found.every((list) => key(longest).includes(key(list))) ? longest : null;
+}
+
+/** "Osem Bissli, 2.5 oz | Shop Name" becomes "Osem Bissli, 2.5 oz". */
+export const productTitle = (title: string): string | null =>
+  title.split(/\s+[|–—]\s+|\s+-\s+(?=[^-]*$)/)[0].trim().slice(0, 120) || null;

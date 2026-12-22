@@ -50,8 +50,9 @@ export function ResultCard({ scan, onLabel, onClearLabel, onRetry }: {
         <p className="meta">{[result?.brand, scan.barcode].filter(Boolean).join(" · ")}</p>
       )}
 
+      {scan.state === "checking" && <p className="meta">A rare product can take up to half a minute.</p>}
       {scan.state === "unavailable" && (
-        <p>The food databases didn&apos;t answer, so this product may or may not be listed.</p>
+        <p>Not every source answered, so this product may still be listed somewhere.</p>
       )}
       {status === "chametz" && (
         <p>If the package has a Passover certification you trust, follow that. Passover matzah lists wheat too.</p>
@@ -60,7 +61,7 @@ export function ResultCard({ scan, onLabel, onClearLabel, onRetry }: {
         <p>This doesn&apos;t make it kosher for Passover. Look for a Passover certification on the package.</p>
       )}
       {status === "unknown" && (
-        <p>{result?.source ? "The databases list this product without English ingredients." : "The databases don't list this product."} Check the label itself.</p>
+        <p>{result?.source ? "This product was found, but not its ingredients in English." : "This product wasn't found."} Check the label itself.</p>
       )}
 
       {groups.map(({ flag, items }) => (
@@ -91,6 +92,8 @@ export function ResultCard({ scan, onLabel, onClearLabel, onRetry }: {
 
       {scan.fromLabel ? (
         <p className="source">From the label you entered. It is kept on this device.</p>
+      ) : result?.web && result.url ? (
+        <p className="source">Found by web search on <a href={result.url} target="_blank" rel="noreferrer">{result.source}</a>. Web pages can be wrong or out of date, so compare with the package.</p>
       ) : result?.url && (
         <p className="source">Ingredients from <a href={result.url} target="_blank" rel="noreferrer">{result.source}</a>. Recipes change, so compare with the package.</p>
       )}

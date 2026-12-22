@@ -29,14 +29,16 @@ Phones only allow the camera on `https` pages, so test scanning on a deployed co
 
 ## Settings
 
-Both are optional. Set them in Vercel, or in `.env.local` on your computer. See [`.env.example`](.env.example).
+All three are optional. Set them in Vercel, or in `.env.local` on your computer. See [`.env.example`](.env.example).
 
 - `DATABASE_URL`: a Postgres database on Neon, which remembers products between lookups. The app creates its own table.
 - `USDA_API_KEY`: a free key. Without it, USDA allows only a few lookups an hour.
+- `TAVILY_API_KEY`: a free key from [Tavily](https://app.tavily.com). It turns on web search for products that neither database has.
 
 ## How it works
 
 1. The browser reads the barcode. Browsers without a barcode reader, such as Safari on iPhones, use a bundled one.
 2. The server asks Open Food Facts and USDA FoodData Central at the same time and accepts only an exact barcode match.
 3. The ingredients are compared with the list. If the two sources disagree, the one that found chametz wins.
-4. If neither has the ingredients, you can photograph or type the label. Photos are read on the device and never uploaded.
+4. If neither database has the ingredients, the server searches the web. It accepts only a page that shows the same barcode and one complete ingredient list, and the result names that page.
+5. If nothing has the ingredients, you can photograph or type the label. Photos are read on the device and never uploaded.

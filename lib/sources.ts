@@ -1,12 +1,14 @@
 import { sameBarcode } from "./barcode";
 
 export interface SourceResult {
-  source: "Open Food Facts" | "USDA FoodData Central";
+  source: string;
   url: string;
   name: string | null;
   brand: string | null;
   /** English ingredient text, or null when the source has none. */
   ingredients: string | null;
+  /** Set when this came from a web page instead of a food database. */
+  web?: true;
 }
 
 const TIMEOUT_MS = 6000;
