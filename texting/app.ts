@@ -30,6 +30,7 @@ export function connect(address: string, bypass?: string): App {
     if (response.status === 401 || (response.status >= 300 && response.status < 400)) {
       throw new SignInNeeded("Matzo Mate asked to sign in. Check BYPASS_SECRET in texting/.env.");
     }
+    if (response.status === 429) throw new AppError(429, "Matzo Mate's daily limit for visitors is reached. Check BYPASS_SECRET in texting/.env.");
     if (!response.ok) throw new AppError(response.status, `Matzo Mate answered ${response.status} to ${path.split("?")[0]}`);
     return (await response.json()) as T;
   }

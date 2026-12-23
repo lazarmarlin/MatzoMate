@@ -55,6 +55,7 @@ async function check() {
   if (android < 11) throw new PhoneError("Sending texts needs Android 11 or later.");
   await phone.received(await phone.now());
   log("The phone's messages can be read.");
+  if (!process.env.BYPASS_SECRET) log("BYPASS_SECRET is empty in texting/.env, so the app's limits for visitors apply.");
   const result = await app.check("0008361003579").catch((error: Error) => {
     if (options.check || error instanceof SignInNeeded) throw error;
     log(`${error.message}. Texts get an apology until it works.`);
