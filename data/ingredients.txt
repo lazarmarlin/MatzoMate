@@ -30,6 +30,8 @@ yeast
 yeast extract
 autolyzed yeast
 baking powder
+baking soda
+sodium bicarbonate
 vinegar
 distilled vinegar
 alcohol
