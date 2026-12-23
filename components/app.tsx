@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { normalizeBarcode } from "@/lib/barcode";
 import { clearHistory, getHistory, getLabel, getPick, remember, saveLabel, savePick, type HistoryEntry } from "@/lib/history";
@@ -153,6 +154,14 @@ export function App({ listSize }: { listSize: number }) {
     return true;
   }, [finish, put, turn]);
 
+  // The browse page links here with a product.
+  useEffect(() => {
+    const code = new URLSearchParams(window.location.search).get("code");
+    if (!code) return;
+    window.history.replaceState(null, "", window.location.pathname);
+    check(code);
+  }, [check]);
+
   const label = useCallback(async (scan: Scan, text: string) => {
     const verdict = await checkLabel(text);
     if (scan.barcode) saveLabel(scan.barcode, text);
@@ -227,6 +236,7 @@ export function App({ listSize }: { listSize: number }) {
       ) : (
         <button className="link" onClick={() => setTyping(true)}>No barcode? Check a label</button>
       )}
+      <Link className="link browse-link" href="/browse">Browse products with no chametz found</Link>
 
       <section aria-label="Results" aria-live="polite">
         {scans.map((scan) => (

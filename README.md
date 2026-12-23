@@ -36,6 +36,12 @@ All three are optional. Set them in Vercel, or in `.env.local` on your computer.
 - `TAVILY_API_KEY`: a free key from [Tavily](https://app.tavily.com). It turns on web search for products that neither database has.
 - `ANTHROPIC_API_KEY`: a key from the [Claude Console](https://platform.claude.com/settings/keys). It turns on the AI search, which costs money each time it runs. `AI_MODEL` picks another model than Claude Haiku 5.5.
 
+## Browse page
+
+`/browse` lists the saved products with no chametz found, by category. It holds what people looked up before, so it grows with use.
+[`lib/browse.ts`](lib/browse.ts) decides what is left out: products that were only matched by name, and products that name wheat, barley, rye, oats or spelt, whatever the ingredient list says.
+Claude sorts new products into categories in the background.
+
 ## Limits
 
 Anyone can open the app, so [`lib/limits.ts`](lib/limits.ts) limits each visitor, and all visitors together, to a number of searches a day.

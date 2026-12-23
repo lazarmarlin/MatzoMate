@@ -11,6 +11,8 @@ export const LIMITS = {
   ai: { visitor: 10, all: 40 },
   /** Photos of the front that the AI reads. One costs well under a cent. */
   front: { visitor: 30, all: 300 },
+  /** Sorting up to 60 new products into categories for the browse page. One costs well under a cent. */
+  sort: { visitor: 50, all: 50 },
 } as const;
 export type Kind = keyof typeof LIMITS;
 
