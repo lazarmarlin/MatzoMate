@@ -33,6 +33,7 @@ baking powder
 vinegar
 distilled vinegar
 alcohol
+ethanol
 soy sauce
 vanilla extract
 riboflavin
@@ -100,6 +101,13 @@ paprika extract
 
 
 [allowed]
+# Waxy or synthetic alcohols in creams. They aren't drinking alcohol.
+cetyl alcohol
+cetearyl alcohol
+stearyl alcohol
+behenyl alcohol
+arachidyl alcohol
+benzyl alcohol
 # These flours are not made from the five grains.
 rice flour
 corn flour
