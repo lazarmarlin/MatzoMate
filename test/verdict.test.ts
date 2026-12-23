@@ -3,9 +3,13 @@ import { describe, expect, it } from "vitest";
 import { parseList } from "../lib/list";
 import { judge } from "../lib/verdict";
 
-const rules = parseList(readFileSync("data/ingredients.txt", "utf8"));
+const rules = parseList(readFileSync("test/ingredients.txt", "utf8"));
 const status = (text: string) => judge(text, rules).status;
 const flagOf = (text: string) => judge(text, rules).ingredients[0].flag;
+
+it("can read the list that the app uses", () => {
+  expect(parseList(readFileSync("data/ingredients.txt", "utf8")).length).toBeGreaterThan(0);
+});
 
 describe("verdicts from the ingredient list", () => {
   it.each([
