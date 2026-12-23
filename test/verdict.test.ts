@@ -59,3 +59,17 @@ describe("reading the list", () => {
     expect(() => parseList("[check]\nyeast")).toThrow(/no \[chametz\]/);
   });
 });
+
+describe("extracts", () => {
+  it.each([
+    ["Water, vanilla extract, malt extract, salt", ["vanilla extract", "malt extract"]],
+    ["Aqua, Rosmarinus Officinalis (Rosemary) Leaf Extract, Glycerin", ["Rosmarinus Officinalis (Rosemary) Leaf Extract"]],
+    ["Spices (paprika, rosemary extract), sugar. May contain wheat", ["rosemary extract"]],
+    ["Extractor oil, sugar", []],
+    ["", []],
+  ])("lists them for %j", (text, extracts) => expect(judge(text, rules).extracts).toEqual(extracts));
+  it("doesn't change the verdict", () => {
+    expect(judge("water, rosemary extract", rules).status).toBe("none_found");
+    expect(judge("wheat, rosemary extract", rules).status).toBe("chametz");
+  });
+});

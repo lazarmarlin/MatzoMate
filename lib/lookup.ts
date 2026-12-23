@@ -37,7 +37,7 @@ export class SourcesUnavailable extends Error {}
 /** Judges one result. A partial list without chametz says nothing about the ingredients it lacks. */
 function verdictOf(result: SourceResult, rules: Rule[]): Verdict {
   const verdict = judge(result.ingredients, rules);
-  return result.partial && verdict.status !== "chametz" ? { status: "unknown", ingredients: [] } : verdict;
+  return result.partial && verdict.status !== "chametz" ? { status: "unknown", ingredients: [], extracts: verdict.extracts } : verdict;
 }
 const decides = (result: SourceResult, rules: Rule[]) =>
   result.web !== "maybe" && verdictOf(result, rules).status !== "unknown";
@@ -65,7 +65,7 @@ export function combine(barcode: string, results: SourceResult[], rules: Rule[])
     web: best?.result.web === "maybe" ? null : best?.result.web ?? null,
     ...(matches.length > 0 && { matches: matches.map((result) => ({ ...toMatch(result), verdict: judge(result.ingredients, rules) })) }),
     ...(best?.result.ai && { ai: "done" as const }),
-    ...(best?.verdict ?? { status: "unknown", ingredients: [] }),
+    ...(best?.verdict ?? { status: "unknown", ingredients: [], extracts: [] }),
   };
 }
 

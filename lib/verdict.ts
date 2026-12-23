@@ -13,6 +13,8 @@ export interface Ingredient {
 export interface Verdict {
   status: Status;
   ingredients: Ingredient[];
+  /** Every extract, as the label has it. They get a notice of their own, whatever the verdict is. */
+  extracts: string[];
 }
 
 const TRACE =
@@ -45,6 +47,15 @@ export function splitIngredients(text: string): { text: string; trace: boolean }
   return items;
 }
 
+const EXTRACT = /\bextracts?\b/i;
+export const isExtract = (text: string) => EXTRACT.test(text);
+
+/** Lists the extracts. "Rosmarinus Officinalis (Rosemary) Leaf Extract" stays one name, although brackets split a list. */
+function extractsIn(text: string): string[] {
+  const joined = text.replace(/([^,;:.()]+)\(([^,;()]*)\)(?=[^,;:.()]*\bextracts?\b)/gi, "$1\u0001$2\u0002");
+  return splitIngredients(joined).map((item) => item.text.replace("\u0001", "(").replace("\u0002", ")")).filter(isExtract);
+}
+
 function matchItem(text: string, rules: Rule[]): { flag: Flag | null; matched: string[] } {
   let rest = text.replace(/[‘’]/g, "'");
   const hits: Rule[] = [];
@@ -70,9 +81,11 @@ export function judge(text: string | null | undefined, rules: Rule[]): Verdict {
     const { flag, matched } = matchItem(item, rules);
     return { text: item, matched, flag: trace && flag === "chametz" ? "trace" : flag };
   });
-  if (ingredients.length === 0) return { status: "unknown", ingredients };
+  const extracts = extractsIn(text ?? "");
+  if (ingredients.length === 0) return { status: "unknown", ingredients, extracts };
   return {
     status: ingredients.some((item) => item.flag === "chametz") ? "chametz" : "none_found",
     ingredients,
+    extracts,
   };
 }

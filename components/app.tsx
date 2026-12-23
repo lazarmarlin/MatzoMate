@@ -29,7 +29,7 @@ async function checkLabel(text: string): Promise<Verdict> {
 }
 
 const nothing = (barcode: string | null): CheckResult =>
-  ({ barcode, name: null, brand: null, source: null, url: null, web: null, status: "unknown", ingredients: [] });
+  ({ barcode, name: null, brand: null, source: null, url: null, web: null, status: "unknown", ingredients: [], extracts: [] });
 
 const picked = (barcode: string, { name, source, url }: FoundByName, verdict: Verdict): CheckResult =>
   ({ barcode, name, brand: null, source, url, web: "name", ...verdict });
