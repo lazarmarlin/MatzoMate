@@ -13,6 +13,8 @@
 [chametz]
 malt
 malted
+malt extract
+barley malt extract
 beer
 ale
 lager
@@ -57,6 +59,42 @@ ginger ale
 [check]
 matzo
 matzah
+# Extracts that are usually made with alcohol.
+almond extract
+lemon extract
+orange extract
+lime extract
+peppermint extract
+spearmint extract
+mint extract
+cinnamon extract
+anise extract
+ginger extract
+coffee extract
+maple extract
+coconut extract
+banana extract
+strawberry extract
+raspberry extract
+cherry extract
+rum extract
+ginger root extract
+rosemary extract
+rosemary leaf extract
+hibiscus extract
+echinacea extract
+tincture
+# Extracts made with either water or alcohol.
+green tea extract
+green tea leaf extract
+grape seed extract
+grapeseed extract
+ginseng extract
+ginseng root extract
+elderberry extract
+turmeric extract
+turmeric root extract
+paprika extract
 
 [kitniyot]
 
