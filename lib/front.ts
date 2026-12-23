@@ -7,9 +7,9 @@ export type ImageType = "image/jpeg" | "image/png" | "image/webp";
 export const MAX_BYTES = 3_500_000;
 const MAX_NAME = 120;
 
-const INSTRUCTIONS = `You read the name of a packaged food product from a photo of its front, so that its ingredients can be looked up.
+const INSTRUCTIONS = `You read the name of a packaged product, such as a food, a beauty product or a cleaner, from a photo of its front, so that its ingredients can be looked up.
 
-Give the name as it is printed: the brand first, then the product, then the flavor or variety. Leave out the size, slogans, health claims and certifications. Use the English text when the package has it, otherwise write the name in Latin letters.
+Give the name as it is printed: the brand first, then the product, then the flavor, scent, shade or variety. Leave out the size, slogans, health claims and certifications. Use the English text when the package has it, otherwise write the name in Latin letters.
 
 Never guess a word that you can't read, and never add a flavor or brand from memory. Give null if the photo shows no packaged product, if several different products are equally prominent, or if you can't read the brand or the product.
 

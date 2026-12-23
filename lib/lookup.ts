@@ -1,6 +1,6 @@
 import type { Rule } from "./list";
 import { searchName, type Name } from "./product-name";
-import type { SourceResult } from "./sources";
+import { OptionalSourceFailed, type SourceResult } from "./sources";
 import type { Store } from "./store";
 import { judge, type Verdict } from "./verdict";
 import { toMatch, type NameMatch } from "./web";
@@ -26,11 +26,12 @@ type Source = (barcode: string) => Promise<SourceResult | null>;
 type WebSearch = (barcode: string, known: Name | null) => Promise<SourceResult[]>;
 
 const DAY = 86_400_000;
-const KEEP_FOUND = 30 * DAY;
+// Lazar wants every searched product kept for at least 90 days.
+const KEEP_FOUND = 90 * DAY;
 const KEEP_FOUND_ON_WEB = 180 * DAY; // Finding these again costs a search.
-const KEEP_MISSING = 30 * DAY; // A miss costs up to four searches.
-/** Raise this when the search improves, so that products it missed or got wrong are looked up again. */
-export const SEARCH_VERSION = 9;
+const KEEP_MISSING = 90 * DAY; // A miss costs up to four searches.
+/** Raise this when the search improves, so that products it missed are looked up again. What it found is kept. */
+export const SEARCH_VERSION = 10;
 
 export class SourcesUnavailable extends Error {}
 
@@ -123,9 +124,8 @@ export async function lookup(barcode: string, { rules, sources, web, ai, deep, s
     console.error("Reading saved product failed", error);
     return null;
   });
-  // Forget what an older version of the web search found or missed. Food database results stay valid.
-  // So does what the AI search found, because that was paid for.
-  if (saved && saved.version < SEARCH_VERSION && onlyWeb(saved.results) && !saved.results.some((result) => result.ai && enough(result))) saved = null;
+  // Search again for what an older version of the search missed.
+  if (saved && saved.version < SEARCH_VERSION && !saved.results.some(enough)) saved = null;
   if (saved) {
     const withIngredients = saved.results.filter(enough);
     const keep = withIngredients.length === 0 ? KEEP_MISSING
@@ -138,9 +138,11 @@ export async function lookup(barcode: string, { rules, sources, web, ai, deep, s
   const settled = await Promise.allSettled(sources.map((source) => source(barcode)));
   const results: SourceResult[] = [];
   let failed = 0;
+  let skipped = false;
   for (const outcome of settled) {
     if (outcome.status === "rejected") {
-      failed++;
+      if (outcome.reason instanceof OptionalSourceFailed) skipped = true;
+      else failed++;
       console.error("Source failed", outcome.reason);
     } else if (outcome.value) results.push(outcome.value);
   }
@@ -165,7 +167,7 @@ export async function lookup(barcode: string, { rules, sources, web, ai, deep, s
   // "Not found" would be a guess here. The AI search can still make up for the web search.
   if (!complete && (failed > 0 || (webFailed && !ai))) throw new SourcesUnavailable();
   // Save "not found" only when the web was searched too, or turning web search on would change nothing.
-  const keep = complete || (Boolean(web) && !webFailed);
+  const keep = complete || (Boolean(web) && !webFailed && !skipped);
   if (keep) await save(results, false);
   return finish(results, { usedAI: false, searched: searched && !webFailed, keep });
 }

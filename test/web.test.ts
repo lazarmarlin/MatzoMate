@@ -43,6 +43,9 @@ describe("finding the ingredient list", () => {
     ["Ingredients\nNutrition Information\nReviews\nWarning\nWheat Flour, Butter, Sugar, Salt\nHi", "Wheat Flour, Butter, Sugar, Salt"],
     ["Made in the USA. Ingredients Nutrition Information Reviews Warning Corn Syrup, Sugar, Salt, Water. Nutrition Facts Servings", "Corn Syrup, Sugar, Salt, Water."],
     ["| Fat | 0 g |\n| Ingredients |  |\n---|\n| Corn syrup | Sugar |\n| Salt |  |\n| Food properties |  |\n---|\n| Source | USDA |", "Corn syrup, Sugar, Salt."],
+    ["Active Ingredient: Pyrithione Zinc 1%\nInactive Ingredients: Water, Fragrance, Salt.\nMore", "Pyrithione Zinc 1%, Water, Fragrance, Salt."],
+    ["Active ingredient\nEthyl Alcohol 70%\nPurpose\nAntiseptic\nWarnings\nFlammable\nInactive ingredients: Water, Glycerin, Carbomer", "Ethyl Alcohol 70%, Water, Glycerin, Carbomer"],
+    ["Ingredients: Active Ingredients: Avobenzone 3%, Octisalate 5%.\nInactive Ingredients: Water, Alcohol Denat, Silica.\nMore", "Active Ingredients: Avobenzone 3%, Octisalate 5%. Inactive Ingredients: Water, Alcohol Denat, Silica."],
   ])("reads %j", (page, expected) => expect(findIngredients(page)).toBe(expected));
 
   it.each([
@@ -52,6 +55,7 @@ describe("finding the ingredient list", () => {
     ["two products", "Ingredients: Sugar, Salt\n\nIngredients: Wheat, Oil"],
     ["prose", "Ingredients: we choose only the best, for you and your family"],
     ["another language", "Ingrédients: farine de blé, sucre"],
+    ["only the active part", "Ingredients: Active Ingredients: Avobenzone 3%, Octisalate 5%.\n\nSunscreen"],
     ["none", "A crunchy snack."],
   ])("refuses a list that is %s: %j", (_, page) => expect(findIngredients(page)).toBeNull());
 
@@ -184,6 +188,14 @@ describe("searching the web", () => {
     const web = vi.fn(async () => []);
     await lookup(code, { rules, store, web, sources: [async () => null] });
     expect(web).toHaveBeenCalledTimes(1);
+  });
+
+  it("keeps what it found when the search improves", async () => {
+    const page = { source: "shop.com", url: "https://shop.com/a", name: "Bissli", brand: null, ingredients: "wheat, salt", web: "barcode" as const };
+    const store: Store = { get: async () => ({ results: [page], savedAt: new Date(Date.now() - 89 * 86_400_000), version: 1 }), put: async () => {} };
+    const web = vi.fn(async () => []);
+    expect(await lookup(code, { rules, store, web, sources: [async () => null] })).toMatchObject({ status: "chametz", saved: true });
+    expect(web).not.toHaveBeenCalled();
   });
 
   it("runs only when the databases have no ingredients", async () => {

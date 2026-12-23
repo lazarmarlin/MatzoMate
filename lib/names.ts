@@ -5,12 +5,12 @@ import type { Saved, Store } from "./store";
 
 const DAY = 86_400_000;
 const KEEP_FOUND = 180 * DAY;
-const KEEP_MISSING = 7 * DAY; // The AI may find it on another try.
+const KEEP_MISSING = 90 * DAY;
 
 const report = (error: unknown) => console.error("Product database failed", error);
 
-function isFresh({ results, version, savedAt, ai }: Saved): boolean {
-  return (version >= SEARCH_VERSION || (ai === true && results.length > 0))
+function isFresh({ results, version, savedAt }: Saved): boolean {
+  return (version >= SEARCH_VERSION || results.length > 0)
     && Date.now() - savedAt.getTime() < (results.length > 0 ? KEEP_FOUND : KEEP_MISSING);
 }
 

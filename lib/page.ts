@@ -41,7 +41,7 @@ export function isCatalog(text: string): boolean {
 
 // What usually comes after the list on a product page.
 const AFTER_LIST =
-  /\s(?:nutrition(?:al)?\s+(?:facts|information|info)|directions|serving size|storage|how to (?:use|store|prepare)|preparation|distributed by|manufactured (?:by|for)|product (?:details|description|of)|country of origin|disclaimer|warnings?|reviews|allergen (?:info|information)|about this item|specifications)\b/i;
+  /\s(?:nutrition(?:al)?\s+(?:facts|information|info)|directions|serving size|storage|how to (?:use|store|prepare)|preparation|distributed by|manufactured (?:by|for)|product (?:details|description|of)|other information|questions\?|keep out of reach|country of origin|disclaimer|warnings?|reviews|allergen (?:info|information)|about this item|specifications)\b/i;
 const CUT_OFF = /(?:…|\.\.\.|\b(?:read|show|see|view) (?:more|all|full)\b.*)$/i;
 
 /** The names of other tabs, which some shops print between the word "Ingredients" and the list. */
@@ -67,10 +67,13 @@ export function findIngredients(page: string, title = ""): string | null {
     .replace(TABS_IN_LINE, (_, before: string, heading: string, tabs: string) => `${before}\n${heading}\n${tabs.trim()}\n`)
     .replace(/(^|\n)\| ?Ingredients ?\|[ |]*\n[-| ]+\n((?:\|.*\|[ ]*(?:\n(?!-)|$))+)/gi, (_, before: string, rows: string) =>
       `${before}Ingredients: ${rows.split(/[|\n]/).map((cell) => cell.trim()).filter((cell) => /\p{L}/u.test(cell)).join(", ")}.\n\n`);
+  // Drug labels give the active ingredients apart, sometimes far from the others. They can be alcohol.
+  const active = text.match(/(?<![a-z])active ingredients?\b(?: ?\([^)\n]*\))?[ ]*[:\n-]?\s*(\S[^]{1,250}?)(?=\s*(?:\n[ ]*\n|\bpurposes?\b|\buses?\b|\bwarnings?\b|\binactive\b|$))/i)?.[1]
+    .replace(/\s+/g, " ").replace(/[.,]$/, "");
   const found: string[] = [];
   const key = (list: string) => list.toLowerCase().replace(/[^\p{L}\d]/gu, "");
 
-  for (const heading of text.matchAll(/(?:^|[\n.|!])[ ]*(?:(?:full|product|list of) )?ingredients?(?: list| statement)?[ ]*(?::|-|\n)\s*/gi)) {
+  for (const heading of text.matchAll(/(?:^|[\n.|!])[ ]*(?:(?:full|product|list of|inactive) )?ingredients?(?: list| statement)?[ ]*(?::|-|\n)\s*/gi)) {
     const lines = text.slice(heading.index + heading[0].length, heading.index + 6000).split("\n").map((line) => line.trim());
     let tabs = 0;
     const isTab = (line: string) => TAB.test(line) || new RegExp(`^${TABS}(?: ${TABS})*$`, "i").test(line);
@@ -82,12 +85,15 @@ export function findIngredients(page: string, title = ""): string | null {
       // A list can be wrapped over lines. When in doubt read on: too much text is safer than too little.
       const next = lines[i + 1] ?? "";
       const wrapped = /^\p{Ll}/u.test(next) || (!list.endsWith(".") && (next.match(/,/g) ?? []).length >= 2);
-      if (!wrapped && !/^(?:contains|may contain)\b/i.test(next)) break;
+      if (!wrapped && !/^(?:contains|may contain|inactive ingredients?)\b/i.test(next)) break;
     }
     list = list.replace(/^ingredients?\s*:\s*/i, "");
     const end = ` ${list}`.search(AFTER_LIST);
     if (end >= 0) list = ` ${list}`.slice(0, end).trim();
     if (CUT_OFF.test(list) || isOpen(list)) return null;
+
+    // Only the active ingredients. The others are elsewhere on the page, or missing.
+    if (/^active ingredient/i.test(list) && !/\binactive\b/i.test(list)) continue;
 
     const items = list.split(/[,;]/);
     // Behind other tabs the text may belong to any of them, so ask for a clearer list.
@@ -98,7 +104,9 @@ export function findIngredients(page: string, title = ""): string | null {
 
   const longest = found.sort((a, b) => b.length - a.length)[0];
   if (!longest) return null;
-  return found.every((list) => key(longest).includes(key(list))) ? longest : null;
+  if (!found.every((list) => key(longest).includes(key(list)))) return null;
+  // A strength tells real active ingredients from advertising.
+  return active && /\d ?(?:%|mg|mcg|ppm)/.test(active) && !key(longest).includes(key(active)) ? `${active}, ${longest}` : longest;
 }
 
 /**
@@ -114,7 +122,7 @@ export function completeList(page: string, copied: string): string | null {
   for (const match of page.matchAll(pattern)) {
     const before = page.slice(Math.max(0, match.index - 300), match.index).replace(/[\s*_]+$/, "");
     const after = page.slice(match.index + match[0].length, match.index + match[0].length + 400);
-    const goesOn = /^[\s*_)\]]*(?:[,;(&…]|\.\.|and\b|(?:read|show|see|view) (?:more|all|full)\b)/i.test(after);
+    const goesOn = /^[\s*_)\]]*(?:[,;(&…]|\.\.|and\b|inactive ingredient|(?:read|show|see|view) (?:more|all|full)\b)/i.test(after);
     if (!/ingredient/i.test(before + match[0]) || /[,;(&]$/.test(before) || goesOn || CUT_OFF.test(match[0])) continue;
     const allergens = /^[\s*_.)\]]*((?:may )?contains?\b[^.\n]*)/i.exec(after)?.[1];
     const list = match[0].replace(/^ *#.*$/gm, " ").replace(/\\/g, "").replace(/\ballergens?(?: information| info)? ?:/gi, " ");

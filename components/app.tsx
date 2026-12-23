@@ -256,7 +256,7 @@ export function App({ listSize }: { listSize: number }) {
 
       <footer>
         Results come from an ingredient list with {listSize} entries. They are a guide, not a ruling.
-        Product data: <a href="https://world.openfoodfacts.org">Open Food Facts</a> (ODbL) and <a href="https://fdc.nal.usda.gov">USDA FoodData Central</a>.
+        Product data: <a href="https://world.openfoodfacts.org">Open Food Facts</a>, <a href="https://world.openbeautyfacts.org">Open Beauty Facts</a> and <a href="https://world.openproductsfacts.org">Open Products Facts</a> (ODbL), <a href="https://fdc.nal.usda.gov">USDA FoodData Central</a> and <a href="https://open.fda.gov">openFDA</a>.
       </footer>
     </main>
   );

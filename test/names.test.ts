@@ -41,12 +41,12 @@ describe("finding products by name", () => {
     expect(await run("Spiko Blueberry", true, code)).toMatchObject({ saved: true });
     expect([search.mock.calls.length, ai.mock.calls.length]).toEqual([1, 1]);
   });
-  it("remembers for a week that nothing was found", async () => {
+  it("remembers for 90 days that nothing was found", async () => {
     const { run, rows, ai } = setup([], []);
     await run("Rainbow Mango", true);
     await run("Rainbow Mango", true);
     expect(ai).toHaveBeenCalledTimes(1);
-    rows.get(nameKey("Rainbow Mango"))!.savedAt = new Date(Date.now() - 8 * 86_400_000);
+    rows.get(nameKey("Rainbow Mango"))!.savedAt = new Date(Date.now() - 91 * 86_400_000);
     await run("Rainbow Mango", true);
     expect(ai).toHaveBeenCalledTimes(2);
   });

@@ -46,26 +46,73 @@ function translated(product: Record<string, unknown>): Pick<SourceResult, "ingre
   return { ingredients: names.join(", "), partial: ids.length === 0 || names.length < ids.length };
 }
 
-/** Returns null when the product isn't there. Throws when the source can't be reached. */
-export async function openFoodFacts(barcode: string): Promise<SourceResult | null> {
+/** Thrown by a source that few products need. The lookup goes on without it, but doesn't save a miss. */
+export class OptionalSourceFailed extends Error {}
+
+const SISTERS: Record<string, string> = {
+  "world.openbeautyfacts.org": "Open Beauty Facts",
+  "world.openproductsfacts.org": "Open Products Facts",
+  "world.openpetfoodfacts.org": "Open Pet Food Facts",
+};
+
+/**
+ * Asks Open Food Facts, which sends us on to its sister databases for beauty and household products.
+ * Returns null when the product isn't there. Throws when the source can't be reached.
+ */
+export async function openFacts(barcode: string): Promise<SourceResult | null> {
   const fields = "code,lang,product_name,product_name_en,brands,ingredients_text,ingredients_text_en,ingredients,allergens_tags";
   const response = await fetch(
-    `https://world.openfoodfacts.org/api/v2/product/${barcode}.json?fields=${fields}`,
+    `https://world.openfoodfacts.org/api/v2/product/${barcode}.json?product_type=all&fields=${fields}`,
     { headers: { "User-Agent": USER_AGENT }, signal: AbortSignal.timeout(TIMEOUT_MS), next: { revalidate: 86_400 } },
   );
   if (response.status === 404) return null;
-  if (!response.ok) throw new Error(`Open Food Facts answered ${response.status}`);
+  const host = response.url ? new URL(response.url).hostname : "";
+  const site = host in SISTERS ? host : "world.openfoodfacts.org";
+  const source = SISTERS[site] ?? "Open Food Facts";
+  if (!response.ok) throw new Error(`${source} answered ${response.status}`);
 
   const { product } = (await response.json()) as { product?: Record<string, unknown> };
   if (!product) return null;
   const english = text(product.ingredients_text_en) ?? (product.lang === "en" ? text(product.ingredients_text) : null);
   return {
-    source: "Open Food Facts",
-    url: `https://world.openfoodfacts.org/product/${barcode}`,
+    source,
+    url: `https://${site}/product/${barcode}`,
     name: text(product.product_name_en) ?? text(product.product_name),
     brand: text(product.brands)?.split(",")[0].trim() ?? null,
-    // The ingredient list is in English, so other languages go through Open Food Facts' own translation.
+    // The ingredient list is in English, so other languages go through the database's own translation.
     ...(english ? { ingredients: english } : translated(product)),
+  };
+}
+
+/** US labels of medicines sold without a prescription. They include toothpaste, mouthwash, sunscreen and hand sanitizer. */
+export async function drugLabels(barcode: string): Promise<SourceResult | null> {
+  const failed = (reason: unknown) => new OptionalSourceFailed(`openFDA failed: ${reason}`);
+  const response = await fetch(`https://api.fda.gov/drug/label.json?search=openfda.upc:%22${barcode}%22&limit=10`, {
+    signal: AbortSignal.timeout(TIMEOUT_MS), next: { revalidate: 86_400 },
+  }).catch((error) => { throw failed(error); });
+  if (response.status === 404) return null;
+  if (!response.ok) throw failed(response.status);
+
+  const { results = [] } = (await response.json().catch((error) => { throw failed(error); })) as { results?: Record<string, unknown>[] };
+  const section = (label: Record<string, unknown>, field: string) => {
+    const parts = Array.isArray(label[field]) ? label[field].map((part) =>
+      text(part)?.replace(/^\s*(?:in)?active\s+ingredients?\s*(?:\([^)]*\))?\s*:?\s*/i, "")).filter(Boolean) : [];
+    return parts.length > 0 ? parts.join(", ") : null;
+  };
+  // The newest label that has the whole list.
+  const label = results.sort((a, b) => Number(section(b, "inactive_ingredient") !== null) - Number(section(a, "inactive_ingredient") !== null)
+    || String(b.effective_time ?? "").localeCompare(String(a.effective_time ?? "")))[0];
+  if (!label) return null;
+  const about = (label.openfda ?? {}) as Record<string, string[] | undefined>;
+  const [active, inactive] = [section(label, "active_ingredient"), section(label, "inactive_ingredient")];
+  const ingredients = [active, inactive].filter(Boolean).join(", ") || null;
+  return {
+    source: "US drug label",
+    url: `https://dailymed.nlm.nih.gov/dailymed/drugInfo.cfm?setid=${label.set_id}`,
+    name: text(about.brand_name?.[0]),
+    brand: null,
+    ingredients,
+    ...(ingredients && !inactive && { partial: true }),
   };
 }
 

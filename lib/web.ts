@@ -12,7 +12,10 @@ const INGREDIENT_SITES = `spoonfulapp.com nutritionvalue.org ewg.org cooklist.co
   instacart.com shoprite.com wegmans.com walmart.com target.com giantfoodstores.com stopandshop.com hannaford.com publix.com
   heb.com kroger.com foodservicedirect.com foodisgood.com gourmetgarage.com thekmp.com fairwaymarket.com foodtown.com
   albertsons.com safeway.com meijer.com hy-vee.com vitacost.com iherb.com traderjoes.com costco.com samsclub.com
-  aldi.us worldmarket.com sayweee.com ocado.com tesco.com kosher.com`.split(/\s+/);
+  aldi.us worldmarket.com sayweee.com ocado.com tesco.com kosher.com foodlion.com giantfood.com
+  incidecoder.com skinsort.com skincarisma.com cosdna.com ulta.com sephora.com sallybeauty.com dermstore.com
+  walgreens.com cvs.com riteaid.com dollargeneral.com familydollar.com dailymed.nlm.nih.gov smartlabel.org
+  smartlabel.pg.com whatsinproducts.com whatsinsidescjohnson.com grove.co homedepot.com lowes.com acehardware.com`.split(/\s+/);
 
 export interface Page {
   url: string;
@@ -82,8 +85,10 @@ function close(pages: Page[], known: Name): SourceResult[] {
  */
 export async function searchWeb(barcode: string, listed: Name | null): Promise<SourceResult[]> {
   const code = barcode.length === 13 && barcode.startsWith("0") ? barcode.slice(1) : barcode;
+  let nameFailed: unknown = null;
   const lookUpName = () => nameFromBarcode(barcode).catch((error) => {
     if (!listed) throw error; // Without a name nothing can be found, so this isn't a real "not found".
+    nameFailed = error;
     console.error("Name lookup failed", error);
     return null;
   });
@@ -114,6 +119,7 @@ export async function searchWeb(barcode: string, listed: Name | null): Promise<S
     if (!other || isExact(other.name, name)) break;
     known = other;
   }
+  if (nameFailed && suggestions.length === 0) throw nameFailed; // A better name might have found it, so don't save a miss.
   return [
     ...(listed ? [] : [{ source: "web search", url: "", name: known.name, brand: null, ingredients: null, web: "name" as const }]),
     ...suggestions.filter((one, index) => suggestions.findIndex((other) => other.url === one.url) === index).slice(0, MAX_MATCHES),

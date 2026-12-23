@@ -80,7 +80,7 @@ export function ResultCard({ scan, onLabel, onClearLabel, onFound, onConfirm, on
         <>
           <p>{scan.rejected ? "Nothing else was found that fits. Photograph the front of the package or type its full name, and the app will search again."
             : result?.url ? `${result.source} has this product, but not its ingredients in English.`
-            : result?.name ? "Neither food database has this product." : `No source knows this barcode${result?.ai === "done" ? ", and an AI search didn't find it either" : ""}. Photograph the front of the package or type its name, and the app will look for the ingredients.`}</p>
+            : result?.name ? "The product databases don't have its ingredients." : `No source knows this barcode${result?.ai === "done" ? ", and an AI search didn't find it either" : ""}. Photograph the front of the package or type its name, and the app will look for the ingredients.`}</p>
           {scan.deeper && <p>Now an AI is searching the web and reading pages. This can take a minute or two. You can scan other products meanwhile.</p>}
           {result?.ai === "failed" && <p>The AI search didn&apos;t work this time. You can try again.</p>}
           {!scan.deeper && !scan.rejected && (result?.searched || (result?.ai === "done" && result.name)) && (

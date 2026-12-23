@@ -3,7 +3,7 @@ import { normalizeBarcode } from "@/lib/barcode";
 import { lookup, SourcesUnavailable } from "@/lib/lookup";
 import { saveNames } from "@/lib/names";
 import { rules } from "@/lib/rules";
-import { openFoodFacts, usda } from "@/lib/sources";
+import { drugLabels, openFacts, usda } from "@/lib/sources";
 import { store } from "@/lib/store";
 import { webSearch } from "@/lib/web";
 
@@ -14,7 +14,7 @@ export async function GET(request: Request, { params }: { params: Promise<{ code
   if (!barcode) return Response.json({ error: "invalid_barcode" }, { status: 400 });
   const deep = new URL(request.url).searchParams.has("deep");
   try {
-    const result = await lookup(barcode, { rules, sources: [openFoodFacts, usda], web: webSearch, ai: aiSearch, deep, store, onFound: async (results) => { if (store) await saveNames(results, store); } });
+    const result = await lookup(barcode, { rules, sources: [openFacts, usda, drugLabels], web: webSearch, ai: aiSearch, deep, store, onFound: async (results) => { if (store) await saveNames(results, store); } });
     const { name, status, source, web, ai, saved } = result;
     console.log("Check", JSON.stringify({ barcode, deep, name, status, source, web, ai, saved, matches: result.matches?.length }));
     return Response.json(result);
