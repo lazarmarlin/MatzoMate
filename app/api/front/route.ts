@@ -1,4 +1,5 @@
 import { imageType, MAX_BYTES, nameFromPhoto, UnreadableImage } from "@/lib/front";
+import { limitAnswer, limiter, LimitReached } from "@/lib/limits";
 
 export const maxDuration = 120;
 
@@ -12,8 +13,10 @@ export async function POST(request: Request) {
   const type = imageType(bytes);
   if (!type || bytes.length > MAX_BYTES) return invalid();
   try {
+    await limiter(request)("front");
     return Response.json({ name: await nameFromPhoto(bytes, type) });
   } catch (error) {
+    if (error instanceof LimitReached) return limitAnswer();
     if (error instanceof UnreadableImage) return invalid();
     console.error("Reading the front failed", error);
     return Response.json({ error: "unavailable" }, { status: 503 });

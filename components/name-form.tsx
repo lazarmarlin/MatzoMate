@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useId, useRef, useState } from "react";
-import { readFront } from "@/lib/photo";
+import { readFront, UsedUp } from "@/lib/photo";
 import type { NameMatch } from "@/lib/web";
 import { PhotoButton } from "./photo-button";
 
@@ -33,8 +33,8 @@ export function NameForm({ start, photo, barcode, onFound, onCancel }: {
         return await search(found, false);
       }
       setProblem("The name couldn't be read. Try again closer up, with the whole front in the picture, or type it.");
-    } catch {
-      setProblem("The photo couldn't be read. Try again, or type the name.");
+    } catch (error) {
+      setProblem(error instanceof UsedUp ? "Today's photo searches are used up. Type the name instead." : "The photo couldn't be read. Try again, or type the name.");
     }
     setSearching(null);
   }
@@ -52,6 +52,7 @@ export function NameForm({ start, photo, barcode, onFound, onCancel }: {
     try {
       const response = await fetch(`/api/name?q=${encodeURIComponent(name)}${deep ? `&deep=${barcode}` : ""}`);
       if (response.status === 400) setProblem("Type the brand and the product in English letters.");
+      else if (response.status === 429) setProblem("Today's searches are used up. Try again tomorrow, or check the label.");
       else if (!response.ok) throw new Error(`Name search answered ${response.status}`);
       else {
         const { matches: found, ai } = (await response.json()) as { matches: NameMatch[]; ai: boolean };

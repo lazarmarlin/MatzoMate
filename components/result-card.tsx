@@ -12,7 +12,8 @@ import { PhotoButton } from "./photo-button";
 export interface Scan {
   id: string;
   barcode: string | null;
-  state: "checking" | "done" | "unavailable";
+  /** "limited" means that this visitor checked too many products today. */
+  state: "checking" | "done" | "unavailable" | "limited";
   result?: CheckResult;
   /** Products matched by name, best first. The first is shown, and the person says if it is the right one. */
   guess?: { matches: NameMatch[]; /** The typed name that the AI could still look for. */ next: string | null };
@@ -59,7 +60,7 @@ export function ResultCard({ scan, onLabel, onClearLabel, onFound, onConfirm, on
     <article className={`card ${status ?? "pending"}${guess ? " guess" : ""}`} data-testid="card">
       {guess && <p className="meta">Best match, not confirmed yet</p>}
       <p className="verdict">
-        {scan.state === "checking" ? "Checking…" : scan.state === "unavailable" ? "Couldn't check" : scan.deeper ? "Still looking…" : VERDICT[status!]}
+        {scan.state === "checking" ? "Checking…" : scan.state === "unavailable" || scan.state === "limited" ? "Couldn't check" : scan.deeper ? "Still looking…" : VERDICT[status!]}
       </p>
       {scan.state === "done" && <h2>{title}</h2>}
       {(result?.brand || scan.barcode) && (
@@ -70,6 +71,7 @@ export function ResultCard({ scan, onLabel, onClearLabel, onFound, onConfirm, on
       {scan.state === "unavailable" && (
         <p>Not every source answered, so this product may still be listed somewhere.</p>
       )}
+      {scan.state === "limited" && <p>You&apos;ve checked as many products as one visitor can in a day. You can still check the ingredients on the label.</p>}
       {status === "chametz" && (
         <p>If the package has a Passover certification you trust, follow that. Passover matzah lists wheat too.</p>
       )}
@@ -82,7 +84,8 @@ export function ResultCard({ scan, onLabel, onClearLabel, onFound, onConfirm, on
             : result?.url ? `${result.source} has this product, but not its ingredients in English.`
             : result?.name ? "The product databases don't have its ingredients." : `No source knows this barcode${result?.ai === "done" ? ", and an AI search didn't find it either" : ""}. Photograph the front of the package or type its name, and the app will look for the ingredients.`}</p>
           {scan.deeper && <p>Now an AI is searching the web and reading pages. This can take a minute or two. You can scan other products meanwhile.</p>}
-          {result?.ai === "failed" && <p>The AI search didn&apos;t work this time. You can try again.</p>}
+          {!scan.deeper && result?.limited && <p>Today&apos;s searches are used up, so not every source was tried. Try again tomorrow.</p>}
+          {result?.ai === "failed" && !result.limited && <p>The AI search didn&apos;t work this time. You can try again.</p>}
           {!scan.deeper && !scan.rejected && (result?.searched || (result?.ai === "done" && result.name)) && (
             <p>{result.ai === "done" ? "An AI searched the web too, but found no page with the ingredients of this exact product."
               : "The web was searched too, but no page had the ingredients of this exact product."}</p>
@@ -130,9 +133,9 @@ export function ResultCard({ scan, onLabel, onClearLabel, onFound, onConfirm, on
       ) : scan.state !== "checking" && !guess && (
         <div className="row">
           {canName && <PhotoButton main={status === "unknown" && !result?.name} onPhoto={(file) => { setPhoto(file); setEditing("name"); }} />}
-          {(scan.state === "unavailable" || result?.ai === "failed") && <button onClick={onRetry}>Try again</button>}
+          {(scan.state === "unavailable" || (result?.ai === "failed" && !result.limited)) && <button onClick={onRetry}>Try again</button>}
           <button className={status === "unknown" && result?.name ? "" : "quiet"} onClick={() => setEditing("label")}>
-            {status === "unknown" || scan.state === "unavailable" ? "Check the label" : "Label says something else"}
+            {status === "unknown" || scan.state !== "done" ? "Check the label" : "Label says something else"}
           </button>
           {canName && (
             <button className="quiet" onClick={() => { setPhoto(null); setEditing("name"); }}>Search by name</button>

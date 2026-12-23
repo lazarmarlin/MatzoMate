@@ -121,6 +121,10 @@ export function App({ listSize }: { listSize: number }) {
     setScans((all) => [scan, ...all.filter((item) => item.id !== barcode)]);
     try {
       const response = await fetch(`/api/check/${barcode}`);
+      if (response.status === 429) {
+        put({ ...scan, state: "limited" });
+        return true;
+      }
       const found: CheckResult | null = response.ok ? await response.json() : null;
       const label = getLabel(barcode);
       if (label) {

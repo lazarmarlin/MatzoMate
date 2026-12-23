@@ -1,5 +1,6 @@
 import { aiSearch } from "@/lib/ai";
 import { normalizeBarcode } from "@/lib/barcode";
+import { limitAnswer, limited, limiter, LimitReached } from "@/lib/limits";
 import { findByName } from "@/lib/names";
 import { hasTellingWord } from "@/lib/product-name";
 import { rules } from "@/lib/rules";
@@ -22,15 +23,17 @@ export async function GET(request: Request) {
   const deep = query.get("deep");
   const barcode = deep ? normalizeBarcode(deep) : null;
   if (deep && !barcode) return Response.json({ error: "invalid_barcode" }, { status: 400 });
+  const spend = limiter(request);
   try {
     if (deep !== null && !aiSearch) return Response.json({ matches: [], ai: false });
     if (deep === null && !nameSearch) return Response.json({ error: "search_unavailable" }, { status: 503 });
-    const { results, usedAI, saved } = await findByName(name, { barcode, deep: deep !== null, search: nameSearch ?? (async () => []), ai: aiSearch, store });
+    const { results, usedAI, saved } = await findByName(name, { barcode, deep: deep !== null, search: limited(nameSearch, spend, "web") ?? (async () => []), ai: limited(aiSearch, spend, "ai"), store });
     const matches: NameMatch[] = results.map(toMatch).map((match) => ({ ...match, verdict: judge(match.ingredients, rules) }));
     console.log("Name search", JSON.stringify({ name, barcode, deep: deep !== null, saved, matches: matches.map(({ url, verdict }) => `${verdict.status} ${url}`) }));
     // For a normal search, `ai` says if the AI could still find more.
     return Response.json({ matches, ai: aiSearch !== null && (deep !== null || !usedAI) });
   } catch (error) {
+    if (error instanceof LimitReached) return limitAnswer();
     console.error("Name search failed", error);
     return Response.json({ error: "search_unavailable" }, { status: 503 });
   }

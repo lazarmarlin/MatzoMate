@@ -1,3 +1,4 @@
+import { LimitReached } from "./limits";
 import type { Rule } from "./list";
 import { searchName, type Name } from "./product-name";
 import { OptionalSourceFailed, type SourceResult } from "./sources";
@@ -18,6 +19,8 @@ export interface CheckResult extends Verdict {
   matches?: NameMatch[];
   /** The AI search: "next" when it could still find this product, "done" when it ran, also if it found this, "failed" when it couldn't. */
   ai?: "next" | "done" | "failed";
+  /** True when a search was left out, because the visitor or everyone together used up the day's searches. */
+  limited?: boolean;
   /** True when this came from the shared database instead of a new search. */
   saved?: boolean;
 }
@@ -115,6 +118,7 @@ export async function lookup(barcode: string, { rules, sources, web, ai, deep, s
       if (keep || all.some(enough)) await save(all, true);
       return { ...answer(all, "done"), saved: undefined };
     } catch (error) {
+      if (error instanceof LimitReached) return { ...answer(results, "failed"), limited: true };
       console.error("AI search failed", error);
       return answer(results, "failed"); // Not saved, so the next scan tries again.
     }
@@ -149,6 +153,7 @@ export async function lookup(barcode: string, { rules, sources, web, ai, deep, s
 
   let searched = false;
   let webFailed = false;
+  let limited = false;
   // The web search costs money and is less certain, so it runs only when the databases fall short.
   if (web && !results.some(enough)) {
     searched = true;
@@ -156,7 +161,8 @@ export async function lookup(barcode: string, { rules, sources, web, ai, deep, s
       results.push(...(await web(barcode, nameOf(results))));
     } catch (error) {
       webFailed = true;
-      console.error("Web search failed", error);
+      if (error instanceof LimitReached) limited = true;
+      else console.error("Web search failed", error);
     }
   }
 
@@ -165,9 +171,9 @@ export async function lookup(barcode: string, { rules, sources, web, ai, deep, s
     return combine(barcode, saved.results, rules); // Old ingredients beat none, so don't overwrite them.
   }
   // "Not found" would be a guess here. The AI search can still make up for the web search.
-  if (!complete && (failed > 0 || (webFailed && !ai))) throw new SourcesUnavailable();
+  if (!complete && (failed > 0 || (webFailed && !ai && !limited))) throw new SourcesUnavailable();
   // Save "not found" only when the web was searched too, or turning web search on would change nothing.
   const keep = complete || (Boolean(web) && !webFailed && !skipped);
   if (keep) await save(results, false);
-  return finish(results, { usedAI: false, searched: searched && !webFailed, keep });
+  return finish(results, { usedAI: false, searched: searched && !webFailed, keep, ...(limited && !complete && { extra: { limited } }) });
 }

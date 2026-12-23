@@ -31,10 +31,17 @@ Phones only allow the camera on `https` pages, so test scanning on a deployed co
 
 All three are optional. Set them in Vercel, or in `.env.local` on your computer. See [`.env.example`](.env.example).
 
-- `DATABASE_URL`: a Postgres database on Neon, which remembers products between lookups. The app creates its own table.
+- `DATABASE_URL`: a Postgres database on Neon, which remembers products between lookups and counts searches. The app creates its own tables. On Vercel, nothing that costs money runs without it.
 - `USDA_API_KEY`: a free key. Without it, USDA allows only a few lookups an hour.
 - `TAVILY_API_KEY`: a free key from [Tavily](https://app.tavily.com). It turns on web search for products that neither database has.
 - `ANTHROPIC_API_KEY`: a key from the [Claude Console](https://platform.claude.com/settings/keys). It turns on the AI search, which costs money each time it runs. `AI_MODEL` picks another model than Claude Haiku 5.5.
+
+## Limits
+
+Anyone can open the app, so [`lib/limits.ts`](lib/limits.ts) limits each visitor, and all visitors together, to a number of searches a day.
+AI searches are the only ones that cost real money: at most 40 a day for everyone, about $2. Change the numbers there.
+Products that were found before don't count. The counts are kept in the database for two days, under a code instead of the visitor's address.
+The texting program isn't limited here, because it sends the project's Protection Bypass secret and has limits of its own.
 
 ## How it works
 
