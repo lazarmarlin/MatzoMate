@@ -11,7 +11,7 @@ const MAX_LIST = 1200;
 const short = (text: string, length: number) => (text.length > length ? `${text.slice(0, length - 3).trimEnd()}...` : text);
 
 /** The layout that Lazar chose. `question` is set when the product was only matched by name. */
-function report({ status, ingredients, extracts = [] }: Verdict & { extracts?: string[] }, name: string, source: string, question?: { mixed: boolean }): string {
+function report({ status, ingredients, extracts }: Verdict, name: string, source: string, question?: { mixed: boolean }): string {
   if (status === "unknown") return [`UNKNOWN: ${name}`, "I couldn't find its ingredients. Check the label on the package.", ...(question ? [ASK] : [])].join("\n\n");
   const items = (flag: Flag) => ingredients.filter((item) => item.flag === flag).map((item) => item.text);
   const others = (Object.keys(FLAG) as (keyof typeof FLAG)[]).flatMap((flag) => {

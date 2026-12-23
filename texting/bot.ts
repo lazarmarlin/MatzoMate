@@ -159,9 +159,9 @@ export function createBot({ app, image, readBarcode, send, limits, memory, save,
       log(`Barcode ${barcode}: ${result.status}`);
       if (result.matches?.length) return show(result.matches, null);
       if (result.status === "unknown" || result.web !== "name") return reply(replies.product(result));
-      const { status, ingredients, source, url } = result;
+      const { status, ingredients, extracts, source, url } = result;
       return show([{ name: replies.fullName(result.name ?? `barcode ${barcode}`, result.brand), source: source ?? "the web", url: url ?? "",
-        ingredients: "", verdict: { status, ingredients } }], null);
+        ingredients: "", verdict: { status, ingredients, extracts } }], null);
     }
 
     const typed = barcodeInText(message.text);

@@ -87,9 +87,9 @@ it("puts a long ingredient list in a second text", () => {
 
 describe("answers", () => {
   const result = (over: Partial<CheckResult>): CheckResult =>
-    ({ barcode: BARCODE, name: "Power Malt", brand: "Vitamalt", source: "USDA", url: "https://x.com", web: null, status: "unknown", ingredients: [], ...over });
+    ({ barcode: BARCODE, name: "Power Malt", brand: "Vitamalt", source: "USDA", url: "https://x.com", web: null, status: "unknown", ingredients: [], extracts: [], ...over });
   const match = (name: string, status: "chametz" | "none_found"): NameMatch =>
-    ({ name, source: "shop.com", url: `https://shop.com/${name}`, ingredients: "x", verdict: { status, ingredients: [] } }) as NameMatch;
+    ({ name, source: "shop.com", url: `https://shop.com/${name}`, ingredients: "x", verdict: { status, ingredients: [], extracts: [] } }) as NameMatch;
   const chametz = result({ status: "chametz", ingredients: [{ text: "barley malt", flag: "chametz", matched: ["barley"] }] });
 
   function setup(over: Partial<App> = {}, options: { limits?: object; allowed?: string[]; memory?: Memory; barcode?: string } = {}) {
