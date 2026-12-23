@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import type { CheckResult } from "@/lib/lookup";
-import type { Flag } from "@/lib/verdict";
+import { isExtract, type Flag } from "@/lib/verdict";
 import type { NameMatch } from "@/lib/web";
 import { LabelForm } from "./label-form";
 import { VERDICT } from "./verdict-text";
@@ -52,7 +52,7 @@ export function ResultCard({ scan, onLabel, onClearLabel, onFound, onConfirm, on
   const status = scan.state === "done" && result ? result.status : null;
   const canName = (status === "unknown" || scan.state === "unavailable") && scan.barcode !== null && !scan.from && !guess;
   const title = result?.name ?? (scan.barcode ? "Unnamed product" : "Label");
-  const groups = ORDER.map((flag) => ({ flag, items: result?.ingredients.filter((item) => item.flag === flag) ?? [] }))
+  const groups = ORDER.map((flag) => ({ flag, items: result?.ingredients.filter((item) => item.flag === flag && !(flag === "check" && isExtract(item.text))) ?? [] }))
     .filter((group) => group.items.length > 0);
 
   return (
@@ -89,6 +89,13 @@ export function ResultCard({ scan, onLabel, onClearLabel, onFound, onConfirm, on
           )}
           <p>Or check the ingredients on the label.</p>
         </>
+      )}
+
+      {result && result.extracts?.length > 0 && (
+        <div className="group extracts">
+          <p><strong>This product has extracts!</strong> Extracts commonly contain alcohol and must be determined to be safe on a case by case basis!</p>
+          <ul>{result.extracts.map((extract) => <li key={extract}>{extract}</li>)}</ul>
+        </div>
       )}
 
       {groups.map(({ flag, items }) => (

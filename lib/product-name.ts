@@ -63,6 +63,18 @@ export function isExact(title: string, name: string): boolean {
 /** The first telling word of a typed name. People type the brand first, so a page without it is another brand's. */
 export const firstWord = (name: string): string | null => [...words(name)][0] ?? null;
 
+/** Names with the same words get the same key: "Spiko Blueberry 250ml" and "blueberry spiko". */
+export function nameKey(name: string): string {
+  const lower = name.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
+  // "V8" and "7up" tell products apart, but sizes don't.
+  const mixed = (lower.match(/[a-z\d]+/g) ?? []).filter((word) => /\d/.test(word) && /[a-z]/.test(word)
+    && !/^\d+(?:ml|cl|l|oz|g|gr|kg|lbs?|ct|pk|x\d*)$/.test(word));
+  const telling = words(name);
+  // With a single telling word, the others matter too.
+  const all = telling.size < 2 ? lower.match(/[a-z\d]+/g) ?? [] : [...telling, ...mixed];
+  return `name:${[...new Set(all)].sort().join(" ")}`;
+}
+
 export const hasTellingWord = (name: string) => words(name).size > 0;
 
 /**

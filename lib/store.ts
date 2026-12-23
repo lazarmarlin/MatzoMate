@@ -10,9 +10,10 @@ export interface Saved {
   ai?: boolean;
 }
 
+/** The key is a barcode, or what `nameKey` makes of a name. */
 export interface Store {
-  get(barcode: string): Promise<Saved | null>;
-  put(barcode: string, results: SourceResult[], version: number, ai?: boolean): Promise<void>;
+  get(key: string): Promise<Saved | null>;
+  put(key: string, results: SourceResult[], version: number, ai?: boolean): Promise<void>;
 }
 
 function postgres(url: string): Store {
@@ -35,17 +36,17 @@ function postgres(url: string): Store {
     }));
 
   return {
-    async get(barcode) {
+    async get(key) {
       await init();
-      const [row] = await sql`SELECT results, version, ai, extract(epoch FROM saved_at)::float8 AS saved FROM products WHERE barcode = ${barcode}`;
+      const [row] = await sql`SELECT results, version, ai, extract(epoch FROM saved_at)::float8 AS saved FROM products WHERE barcode = ${key}`;
       return row
         ? { results: row.results as SourceResult[], savedAt: new Date(row.saved * 1000), version: row.version, ai: row.ai }
         : null;
     },
-    async put(barcode, results, version, ai = false) {
+    async put(key, results, version, ai = false) {
       await init();
       await sql`
-        INSERT INTO products (barcode, results, version, ai) VALUES (${barcode}, ${JSON.stringify(results)}::jsonb, ${version}, ${ai})
+        INSERT INTO products (barcode, results, version, ai) VALUES (${key}, ${JSON.stringify(results)}::jsonb, ${version}, ${ai})
         ON CONFLICT (barcode) DO UPDATE SET results = excluded.results, version = excluded.version, ai = excluded.ai, saved_at = now()`;
     },
   };

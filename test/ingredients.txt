@@ -1,0 +1,193 @@
+# A fixed list for the tests, so that changing data/ingredients.txt does not break them.
+#
+# This file decides every verdict. The app adds no rules of its own.
+# Put one ingredient on each line, under one of the four headings.
+# Capital letters don't matter, and a simple plural ("oat" / "oats") matches too.
+# Lines that start with # are notes.
+#
+# [chametz]   The product is reported as containing chametz.
+# [check]     Can be made from chametz. Shown as something to check.
+# [kitniyot]  Shown as kitniyot. It does not make a product chametz.
+# [allowed]   Exceptions. "rice flour" here stops "flour" from flagging it.
+
+[chametz]
+wheat
+wheatberry
+barley
+rye
+oat
+oatmeal
+spelt
+flour
+semolina
+durum
+farina
+farro
+emmer
+einkorn
+kamut
+khorasan
+triticale
+bulgur
+couscous
+freekeh
+graham
+seitan
+gluten
+panko
+bread crumb
+breadcrumb
+malt
+malted
+beer
+ale
+lager
+stout
+whiskey
+whisky
+bourbon
+brewer's yeast
+brewers yeast
+sourdough
+
+[check]
+yeast
+yeast extract
+autolyzed yeast
+baking powder
+starch
+food starch
+modified food starch
+modified starch
+maltodextrin
+dextrin
+dextrose
+glucose
+glucose syrup
+caramel color
+vinegar
+distilled vinegar
+alcohol
+soy sauce
+natural flavor
+natural flavoring
+artificial flavor
+artificial flavoring
+flavor
+flavoring
+natural flavour
+natural flavouring
+flavour
+flavouring
+vanilla extract
+enzyme
+citric acid
+ascorbic acid
+xanthan gum
+msg
+monosodium glutamate
+riboflavin
+niacin
+thiamin
+thiamine
+thiamine mononitrate
+thiamin mononitrate
+folic acid
+vitamin
+polysorbate
+aspartame
+cookie
+cracker
+pretzel
+pasta
+noodle
+bread
+cereal
+matzo
+matzah
+iodized salt
+
+[kitniyot]
+corn
+cornstarch
+corn starch
+corn syrup
+rice
+soy
+soya
+soybean
+soy lecithin
+edamame
+bean
+green bean
+chickpea
+garbanzo
+lentil
+pea
+buckwheat
+millet
+sorghum
+teff
+mustard
+sesame
+tahini
+sunflower
+poppy seed
+caraway
+cardamom
+fennel
+fenugreek
+flax
+flaxseed
+linseed
+hemp seed
+canola
+rapeseed
+peanut
+amaranth
+
+[allowed]
+# These flours are not made from the five grains.
+rice flour
+corn flour
+potato flour
+almond flour
+coconut flour
+tapioca flour
+cassava flour
+buckwheat flour
+chickpea flour
+garbanzo flour
+garbanzo bean flour
+bean flour
+soy flour
+lentil flour
+pea flour
+sorghum flour
+millet flour
+teff flour
+quinoa flour
+amaranth flour
+banana flour
+hazelnut flour
+peanut flour
+sunflower flour
+sesame flour
+# Not from the five grains, or not made with them.
+corn gluten
+gluten free
+gluten-free
+wheat free
+wheat-free
+potato starch
+tapioca starch
+root beer
+ginger beer
+birch beer
+ginger ale
+vanilla bean
+cocoa bean
+cacao bean
+coffee bean
+locust bean gum
+nutritional yeast

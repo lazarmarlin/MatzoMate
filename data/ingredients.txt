@@ -11,34 +11,10 @@
 # [allowed]   Exceptions. "rice flour" here stops "flour" from flagging it.
 
 [chametz]
-wheat
-wheatberry
-barley
-rye
-oat
-oatmeal
-spelt
-flour
-semolina
-durum
-farina
-farro
-emmer
-einkorn
-kamut
-khorasan
-triticale
-bulgur
-couscous
-freekeh
-graham
-seitan
-gluten
-panko
-bread crumb
-breadcrumb
 malt
 malted
+malt extract
+barley malt extract
 beer
 ale
 lager
@@ -49,43 +25,16 @@ bourbon
 brewer's yeast
 brewers yeast
 sourdough
-
-[check]
+nutritional yeast
 yeast
 yeast extract
 autolyzed yeast
 baking powder
-starch
-food starch
-modified food starch
-modified starch
-maltodextrin
-dextrin
-dextrose
-glucose
-glucose syrup
-caramel color
 vinegar
 distilled vinegar
 alcohol
 soy sauce
-natural flavor
-natural flavoring
-artificial flavor
-artificial flavoring
-flavor
-flavoring
-natural flavour
-natural flavouring
-flavour
-flavouring
 vanilla extract
-enzyme
-citric acid
-ascorbic acid
-xanthan gum
-msg
-monosodium glutamate
 riboflavin
 niacin
 thiamin
@@ -95,7 +44,6 @@ thiamin mononitrate
 folic acid
 vitamin
 polysorbate
-aspartame
 cookie
 cracker
 pretzel
@@ -103,48 +51,53 @@ pasta
 noodle
 bread
 cereal
+root beer
+ginger beer
+birch beer
+ginger ale
+
+[check]
 matzo
 matzah
-iodized salt
+# Extracts that are usually made with alcohol.
+almond extract
+lemon extract
+orange extract
+lime extract
+peppermint extract
+spearmint extract
+mint extract
+cinnamon extract
+anise extract
+ginger extract
+coffee extract
+maple extract
+coconut extract
+banana extract
+strawberry extract
+raspberry extract
+cherry extract
+rum extract
+ginger root extract
+rosemary extract
+rosemary leaf extract
+hibiscus extract
+echinacea extract
+tincture
+# Extracts made with either water or alcohol.
+green tea extract
+green tea leaf extract
+grape seed extract
+grapeseed extract
+ginseng extract
+ginseng root extract
+elderberry extract
+turmeric extract
+turmeric root extract
+paprika extract
 
 [kitniyot]
-corn
-cornstarch
-corn starch
-corn syrup
-rice
-soy
-soya
-soybean
-soy lecithin
-edamame
-bean
-green bean
-chickpea
-garbanzo
-lentil
-pea
-buckwheat
-millet
-sorghum
-teff
-mustard
-sesame
-tahini
-sunflower
-poppy seed
-caraway
-cardamom
-fennel
-fenugreek
-flax
-flaxseed
-linseed
-hemp seed
-canola
-rapeseed
-peanut
-amaranth
+
 
 [allowed]
 # These flours are not made from the five grains.
@@ -181,13 +134,8 @@ wheat free
 wheat-free
 potato starch
 tapioca starch
-root beer
-ginger beer
-birch beer
-ginger ale
 vanilla bean
 cocoa bean
 cacao bean
 coffee bean
 locust bean gum
-nutritional yeast

@@ -59,6 +59,8 @@ section[aria-label="Results"] { display: grid; gap: 12px; }
 .group li { padding: 4px 10px; border: 1px solid var(--line); border-radius: 8px; font-size: 15px; overflow-wrap: anywhere; }
 .group h3 { color: var(--muted); }
 .group.chametz h3, .group.trace h3 { color: var(--chametz); }
+.group.extracts { padding: 12px; border: 1px solid var(--unknown); border-radius: 10px; }
+.group.extracts strong { color: var(--unknown); }
 .group.chametz li { border-color: var(--chametz); }
 summary { min-height: 44px; display: flex; align-items: center; color: var(--muted); cursor: pointer; font-size: 15px; }
 summary::before { content: "+"; margin-right: 8px; }

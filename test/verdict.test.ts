@@ -3,9 +3,13 @@ import { describe, expect, it } from "vitest";
 import { parseList } from "../lib/list";
 import { judge } from "../lib/verdict";
 
-const rules = parseList(readFileSync("data/ingredients.txt", "utf8"));
+const rules = parseList(readFileSync("test/ingredients.txt", "utf8"));
 const status = (text: string) => judge(text, rules).status;
 const flagOf = (text: string) => judge(text, rules).ingredients[0].flag;
+
+it("can read the list that the app uses", () => {
+  expect(parseList(readFileSync("data/ingredients.txt", "utf8")).length).toBeGreaterThan(0);
+});
 
 describe("verdicts from the ingredient list", () => {
   it.each([
@@ -53,5 +57,19 @@ describe("reading the list", () => {
     expect(() => parseList("[chamets]\nwheat")).toThrow(/unknown heading/);
     expect(() => parseList("[chametz]\nwheat\n[check]\nwheat")).toThrow(/both/);
     expect(() => parseList("[check]\nyeast")).toThrow(/no \[chametz\]/);
+  });
+});
+
+describe("extracts", () => {
+  it.each([
+    ["Water, vanilla extract, malt extract, salt", ["vanilla extract", "malt extract"]],
+    ["Aqua, Rosmarinus Officinalis (Rosemary) Leaf Extract, Glycerin", ["Rosmarinus Officinalis (Rosemary) Leaf Extract"]],
+    ["Spices (paprika, rosemary extract), sugar. May contain wheat", ["rosemary extract"]],
+    ["Extractor oil, sugar", []],
+    ["", []],
+  ])("lists them for %j", (text, extracts) => expect(judge(text, rules).extracts).toEqual(extracts));
+  it("doesn't change the verdict", () => {
+    expect(judge("water, rosemary extract", rules).status).toBe("none_found");
+    expect(judge("wheat, rosemary extract", rules).status).toBe("chametz");
   });
 });

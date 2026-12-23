@@ -134,10 +134,10 @@ export const toMatch = ({ name, source, url, ingredients }: SourceResult): Found
   ({ name: name ?? source, source, url, ingredients: ingredients! });
 
 /** Finds products by a name the person typed. They pick the right one. */
-export async function searchByName(typed: string): Promise<FoundByName[]> {
+export async function searchByName(typed: string): Promise<SourceResult[]> {
   const known = { name: typed, brand: firstWord(typed) };
   const found = close(await search(`${typed} ingredients`), known);
-  return (found.length > 0 ? found : close(await search(typed, { include_domains: INGREDIENT_SITES }), known)).map(toMatch);
+  return found.length > 0 ? found : close(await search(typed, { include_domains: INGREDIENT_SITES }), known);
 }
 
 export const nameSearch = process.env.TAVILY_API_KEY ? searchByName : null;
