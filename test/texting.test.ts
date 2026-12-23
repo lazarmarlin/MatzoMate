@@ -198,13 +198,13 @@ describe("answers", () => {
     expect(sent[0]).toContain("✅ NO CHAMETZ FOUND ✅\nVitamalt Power Malt\n\nALSO CHECK:\nCan be made from chametz: citric acid\n\nThis doesn't make it kosher");
     expect(sent[0]).toContain("FULL INGREDIENTS LIST:\ncitric acid, water\n\nSource: USDA");
   });
-  it("gives extracts their own notice, but not ones that are chametz", async () => {
+  it("gives extracts their own notice", async () => {
     const extracts = ["vanilla extract", "malt extract"];
     const ingredients = [{ text: "vanilla extract", flag: "check", matched: [] }, { text: "malt extract", flag: "chametz", matched: [] },
       { text: "citric acid", flag: "check", matched: [] }];
     const { sent, text } = setup({ check: async () => ({ ...result({ status: "chametz" }), ingredients, extracts }) as CheckResult });
     await text("008361003579");
-    expect(sent[0]).toMatch(/^‼ CHAMETZ FOUND ‼\nVitamalt Power Malt\n- malt extract\n\nThis product has extracts! Extracts commonly contain alcohol and must be determined to be safe on a case by case basis!\n\n- vanilla extract\n\nALSO CHECK:\nCan be made from chametz: citric acid\n\nFULL/);
+    expect(sent[0]).toMatch(/^‼ CHAMETZ FOUND ‼\nVitamalt Power Malt\n- malt extract\n\nThis product has extracts! Extracts commonly contain alcohol and must be determined to be safe on a case by case basis!\n\n- vanilla extract\n- malt extract\n\nALSO CHECK:\nCan be made from chametz: citric acid\n\nFULL/);
   });
   it("tells the person when the app is down", async () => {
     const { sent, text } = setup({ check: async () => { throw new Error("503"); } });

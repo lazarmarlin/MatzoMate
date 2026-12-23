@@ -11,17 +11,15 @@ const MAX_LIST = 1200;
 const short = (text: string, length: number) => (text.length > length ? `${text.slice(0, length - 3).trimEnd()}...` : text);
 
 /** The layout that Lazar chose. `question` is set when the product was only matched by name. */
-function report({ status, ingredients, extracts: named = [] }: Verdict & { extracts?: string[] }, name: string, source: string, question?: { mixed: boolean }): string {
+function report({ status, ingredients, extracts = [] }: Verdict & { extracts?: string[] }, name: string, source: string, question?: { mixed: boolean }): string {
   if (status === "unknown") return [`UNKNOWN: ${name}`, "I couldn't find its ingredients. Check the label on the package.", ...(question ? [ASK] : [])].join("\n\n");
   const items = (flag: Flag) => ingredients.filter((item) => item.flag === flag).map((item) => item.text);
-  const chametz = items("chametz");
-  const extracts = named.filter((extract) => !chametz.includes(extract));
   const others = (Object.keys(FLAG) as (keyof typeof FLAG)[]).flatMap((flag) => {
-    const rest = items(flag).filter((item) => flag === "trace" || !extracts.includes(item)); // Those have their own notice.
+    const rest = items(flag).filter((item) => flag !== "check" || extracts.length === 0 || !/\bextracts?\b/i.test(item)); // Extracts have their own notice.
     return rest.length > 0 ? [`${FLAG[flag]}: ${rest.join(", ")}`] : [];
   });
   return [
-    [HEADING[status], question ? `My best match: ${name}` : name, ...chametz.map((item) => `- ${item}`)].join("\n"),
+    [HEADING[status], question ? `My best match: ${name}` : name, ...items("chametz").map((item) => `- ${item}`)].join("\n"),
     ...(extracts.length > 0 ? [`${EXTRACTS}\n\n${extracts.map((extract) => `- ${extract}`).join("\n")}`] : []),
     ...(others.length > 0 ? [`ALSO CHECK:\n${others.join("\n")}`] : []),
     ...(status === "none_found" ? ["This doesn't make it kosher for Passover. Look for a certification on the package."] : []),
