@@ -28,25 +28,10 @@ yeast
 yeast extract
 autolyzed yeast
 baking powder
-starch
-food starch
-maltodextrin
-dextrin
-dextrose
 vinegar
 distilled vinegar
 alcohol
 soy sauce
-natural flavor
-natural flavoring
-artificial flavor
-artificial flavoring
-flavor
-flavoring
-natural flavour
-natural flavouring
-flavour
-flavouring
 vanilla extract
 riboflavin
 niacin
@@ -57,7 +42,6 @@ thiamin mononitrate
 folic acid
 vitamin
 polysorbate
-aspartame
 cookie
 cracker
 pretzel
