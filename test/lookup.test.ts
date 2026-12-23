@@ -140,7 +140,7 @@ describe("sources", () => {
     const openfda = { brand_name: ["Mouthwash"] };
     reply({ results: [
       { set_id: "old", effective_time: "20200101", openfda, inactive_ingredient: ["Inactive ingredients water"] },
-      { set_id: "new", effective_time: "20250101", openfda, active_ingredient: ["Active ingredient (in each mL) Menthol 0.04%"], inactive_ingredient: ["Inactive ingredients: Water, Alcohol (21.6%)"] },
+      { set_id: "new", effective_time: "20250101", openfda, active_ingredient: ["Active ingredient (in each mL) Purpose Menthol 0.04%"], inactive_ingredient: ["Inactive ingredients: Water, Alcohol (21.6%)"] },
       { set_id: "newer", effective_time: "20260101", openfda, active_ingredient: ["Menthol"] },
     ] });
     expect(await drugLabels(code)).toMatchObject({ name: "Mouthwash", ingredients: "Menthol 0.04%, Water, Alcohol (21.6%)" });

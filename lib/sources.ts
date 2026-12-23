@@ -96,7 +96,7 @@ export async function drugLabels(barcode: string): Promise<SourceResult | null> 
   const { results = [] } = (await response.json().catch((error) => { throw failed(error); })) as { results?: Record<string, unknown>[] };
   const section = (label: Record<string, unknown>, field: string) => {
     const parts = Array.isArray(label[field]) ? label[field].map((part) =>
-      text(part)?.replace(/^\s*(?:in)?active\s+ingredients?\s*(?:\([^)]*\))?\s*:?\s*/i, "")).filter(Boolean) : [];
+      text(part)?.replace(/^\s*(?:in)?active\s+ingredients?\s*(?:\([^)]*\))?\s*:?\s*(?:purposes?\b\s*:?\s*)?/i, "")).filter(Boolean) : [];
     return parts.length > 0 ? parts.join(", ") : null;
   };
   // The newest label that has the whole list.
