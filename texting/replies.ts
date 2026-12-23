@@ -11,13 +11,18 @@ const MAX_LIST = 1200;
 const short = (text: string, length: number) => (text.length > length ? `${text.slice(0, length - 3).trimEnd()}...` : text);
 
 /** The layout that Lazar chose. `question` is set when the product was only matched by name. */
-function report({ status, ingredients }: Verdict, name: string, source: string, question?: { mixed: boolean }): string {
+function report({ status, ingredients, extracts: named = [] }: Verdict & { extracts?: string[] }, name: string, source: string, question?: { mixed: boolean }): string {
   if (status === "unknown") return [`UNKNOWN: ${name}`, "I couldn't find its ingredients. Check the label on the package.", ...(question ? [ASK] : [])].join("\n\n");
   const items = (flag: Flag) => ingredients.filter((item) => item.flag === flag).map((item) => item.text);
-  const others = (Object.keys(FLAG) as (keyof typeof FLAG)[]).filter((flag) => items(flag).length > 0)
-    .map((flag) => `${FLAG[flag]}: ${items(flag).join(", ")}`);
+  const chametz = items("chametz");
+  const extracts = named.filter((extract) => !chametz.includes(extract));
+  const others = (Object.keys(FLAG) as (keyof typeof FLAG)[]).flatMap((flag) => {
+    const rest = items(flag).filter((item) => flag === "trace" || !extracts.includes(item)); // Those have their own notice.
+    return rest.length > 0 ? [`${FLAG[flag]}: ${rest.join(", ")}`] : [];
+  });
   return [
-    [HEADING[status], question ? `My best match: ${name}` : name, ...items("chametz").map((item) => `- ${item}`)].join("\n"),
+    [HEADING[status], question ? `My best match: ${name}` : name, ...chametz.map((item) => `- ${item}`)].join("\n"),
+    ...(extracts.length > 0 ? [`${EXTRACTS}\n\n${extracts.map((extract) => `- ${extract}`).join("\n")}`] : []),
     ...(others.length > 0 ? [`ALSO CHECK:\n${others.join("\n")}`] : []),
     ...(status === "none_found" ? ["This doesn't make it kosher for Passover. Look for a certification on the package."] : []),
     ...(question?.mixed ? ["Careful: a similar product does contain chametz."] : []),
@@ -26,6 +31,7 @@ function report({ status, ingredients }: Verdict, name: string, source: string, 
     ...(question ? [ASK] : []),
   ].join("\n\n");
 }
+const EXTRACTS = "This product has extracts! Extracts commonly contain alcohol and must be determined to be safe on a case by case basis!";
 const ASK = "Is this the right product and flavor? Reply YES or NO.";
 
 export const INTRO = `Welcome to Matzo Mate! I check a product's ingredients for chametz.

@@ -10,6 +10,7 @@ import type { App } from "../texting/app";
 import { createBot, emptyMemory, type Memory } from "../texting/bot";
 import { pages, Phone, plain, SendError, type Message } from "../texting/phone";
 import { barcodeInText, readBarcode } from "../texting/read-barcode";
+import { INTRO, THANKS } from "../texting/replies";
 
 const BARCODE = "0008361003579";
 const ME = "+12125550123";
@@ -145,7 +146,7 @@ describe("answers", () => {
     await text("Osem Bissli Taco");
     expect(search).toHaveBeenLastCalledWith("Osem Bissli Taco");
     await text("yes!");
-    expect(sent.at(-1)).toContain("Great.");
+    expect(sent.at(-1)).toBe(THANKS);
   });
   it("searches for what the person says it is, and asks about barcodes matched by name", async () => {
     const { app, sent, text } = setup({ check: async () => ({ ...chametz, web: "name" }) });
@@ -171,7 +172,7 @@ describe("answers", () => {
     for (const body of ["008361003579", "hello", "start"]) await text(body);
     expect(sent).toEqual([]);
     await text("Start MatzoMate");
-    expect(sent[0]).toMatch(/^Welcome to Matzo Mate![^]*HOW IT WORKS/);
+    expect(sent[0]).toBe(INTRO);
     await text("008361003579");
     expect(sent).toHaveLength(2);
     await text("Stop");
@@ -196,6 +197,14 @@ describe("answers", () => {
     await text("008361003579");
     expect(sent[0]).toContain("✅ NO CHAMETZ FOUND ✅\nVitamalt Power Malt\n\nALSO CHECK:\nCan be made from chametz: citric acid\n\nThis doesn't make it kosher");
     expect(sent[0]).toContain("FULL INGREDIENTS LIST:\ncitric acid, water\n\nSource: USDA");
+  });
+  it("gives extracts their own notice, but not ones that are chametz", async () => {
+    const extracts = ["vanilla extract", "malt extract"];
+    const ingredients = [{ text: "vanilla extract", flag: "check", matched: [] }, { text: "malt extract", flag: "chametz", matched: [] },
+      { text: "citric acid", flag: "check", matched: [] }];
+    const { sent, text } = setup({ check: async () => ({ ...result({ status: "chametz" }), ingredients, extracts }) as CheckResult });
+    await text("008361003579");
+    expect(sent[0]).toMatch(/^‼ CHAMETZ FOUND ‼\nVitamalt Power Malt\n- malt extract\n\nThis product has extracts! Extracts commonly contain alcohol and must be determined to be safe on a case by case basis!\n\n- vanilla extract\n\nALSO CHECK:\nCan be made from chametz: citric acid\n\nFULL/);
   });
   it("tells the person when the app is down", async () => {
     const { sent, text } = setup({ check: async () => { throw new Error("503"); } });
