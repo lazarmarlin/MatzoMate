@@ -2,6 +2,7 @@ import type { Category, Listed } from "./categories";
 import type { Rule } from "./list";
 import { combine } from "./lookup";
 import type { SourceResult } from "./sources";
+import { judge } from "./verdict";
 
 /** A saved product. The category is null until the AI has sorted it. */
 export interface Row {
@@ -32,6 +33,8 @@ export function toListed({ barcode, results, category }: Row, rules: Rule[]): Om
   if (status !== "none_found" || web === "name" || !name) return null;
   if (ingredients.length < 2 && !/\p{L}{3}/u.test(ingredients[0]?.text ?? "")) return null;
   if (ingredients.some((item) => item.flag === "trace")) return null;
+  // "Birch Beer" on the front counts, even if the ingredients don't say it.
+  if (judge(name, rules).status === "chametz") return null;
   // Any source that names a grain counts, also one whose list wasn't used.
   if (namesGrain([name, ...results.map((result) => `${result.name ?? ""}, ${result.ingredients ?? ""}`)].join(", "), rules)) return null;
   return { barcode, name, brand: brand && !name.toLowerCase().includes(brand.toLowerCase()) ? brand : null, category, extracts: extracts.length > 0 };

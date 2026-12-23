@@ -30,6 +30,7 @@ describe("what the browse page lists", () => {
     ["no name", [found("sugar, salt", { name: null })]],
     ["wheat, which the list doesn't have", [found("Wheat Flour, sugar")]],
     ["wheat in the allergens", [found("starch, sugar. Contains: Wheat")]],
+    ["chametz in its name", [found("water, sugar", { name: "Yeast Drink" })]],
     ["wheat in its name", [found("starch, sugar", { name: "Wheat Thins" })]],
     ["wheat according to another source", [found("starch, sugar"), found("wheat starch, sugar", { partial: true })]],
   ])("leaves out %s", (_, results) => expect(list(...results)).toBeNull());

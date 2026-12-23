@@ -60,7 +60,7 @@ export function Browse() {
               ))}
             </ul>
           )}
-          <p className="meta">The list grows as people look products up. Products are left out if they were only matched by name, or if their ingredients mention wheat, barley, rye, oats or spelt. Extracts commonly contain alcohol, so check those case by case. Open a product to see its ingredients, and compare them with the package.</p>
+          <p className="meta">The list grows as people look products up. Products are left out if they were only matched by name, or if they mention wheat, barley, rye, oats or spelt. Extracts commonly contain alcohol, so check those case by case. Open a product to see its ingredients, and compare them with the package.</p>
         </>
       )}
     </main>

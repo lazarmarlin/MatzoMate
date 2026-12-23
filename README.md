@@ -39,7 +39,7 @@ All three are optional. Set them in Vercel, or in `.env.local` on your computer.
 ## Browse page
 
 `/browse` lists the saved products with no chametz found, by category. It holds what people looked up before, so it grows with use.
-[`lib/browse.ts`](lib/browse.ts) decides what is left out: products that were only matched by name, and products that name wheat, barley, rye, oats or spelt, whatever the ingredient list says.
+[`lib/browse.ts`](lib/browse.ts) decides what is left out: products that were only matched by name, products with a chametz word in their name, and products that name wheat, barley, rye, oats or spelt, whatever the ingredient list says.
 Claude sorts new products into categories in the background.
 
 ## Limits
